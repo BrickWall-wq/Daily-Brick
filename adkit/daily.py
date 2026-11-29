@@ -273,7 +273,7 @@ def sub_frame(t):
     btn = sub_button(t)
     if tapped:   # after the tap: grey "SUBSCRIBED" with a bell
         btn = Image.new('RGBA', (620, 150)); d = ImageDraw.Draw(btn); d.rounded_rectangle([0, 0, 619, 149], 75, fill=(90, 90, 90, 255))
-        sp = text_sprite('SUBSCRIBED ✓', 70, (255, 255, 255), shadow=False); btn.alpha_composite(sp, (310 - sp.width // 2, 75 - sp.height // 2))
+        sp = text_sprite('SUBSCRIBED', 70, (255, 255, 255), shadow=False); btn.alpha_composite(sp, (310 - sp.width // 2, 75 - sp.height // 2))
     put(img, btn, W / 2, 400, ease_out_back((t - .2) / .3) * (1 + .04 * math.sin(t * 8) * (not tapped)))
     slam(img, 'for the daily wall update', 60, CREAM, 540, t, .5)
     # a finger taps the button
