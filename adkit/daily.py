@@ -15,7 +15,23 @@ SITE = 'daily-brick.vercel.app'
 # ---------------- today's theme ----------------
 s = STATS; total, nxt = s['total'], s['next']; left = max(0, nxt - total)
 day = int(s['date'].replace('-', '')) if 'date' in s else 0
-if left <= 60: theme = 'race'
+import datetime
+DT = datetime.date.fromisoformat(s['date']) if 'date' in s else datetime.date.today()
+WD = DT.weekday()   # 0 = Monday
+# the weekly secret word: fun South African words, a new one every week
+WORDS = ['LEKKER', 'BRAAI', 'HOWZIT', 'YEBO', 'EISH', 'BOKKE', 'SHARP', 'BILTONG', 'JOL', 'VUVUZELA']
+WEEK_WORD = WORDS[((DT - datetime.date(2026, 11, 30)).days // 7) % len(WORDS)]   # week of 30 Nov 2026 = LEKKER
+def spelled(word, letters):
+    # how many letters of the word appear in order among this week's one-letter bricks
+    k = 0
+    for ch in letters:
+        if k < len(word) and ch.upper() == word[k]: k += 1
+    return k
+if s.get('funny'): theme = 'funny'                 # once, when a big milestone is reached
+elif WD == 0: theme = 'challenge'                  # Monday: announce the secret word
+elif WD == 5: theme = 'challenge_result'           # Saturday: did the wall spell it?
+elif WD == 6 and s.get('week'): theme = 'timelapse'  # Sunday: the week in a few seconds
+elif left <= 60: theme = 'race'
 else: theme = ['wall', 'invite', 'streak', 'towers', 'race'][day % 5]
 if theme == 'towers' and not s.get('towers_free'): theme = 'wall'
 # each line: (spoken words, scene)
@@ -37,6 +53,32 @@ elif theme == 'invite':
              ("Invite a friend to Daily Brick.", ('pill', 'Share your link on', 'WhatsApp')),
              ("When they place their first brick, you both get one!", ('two',)),
              ("Up to twenty friends. Start sharing today!", ('cta', 'SHARE YOUR', 'LINK'))]
+elif theme == 'funny':
+    fw = s['funny'][:10]   # ordered from number 10 to number 1
+    LINES = [(f"We just hit {s.get('milestone', 500)} bricks!", ('headline', f"{s.get('milestone', 500):,}", 'BRICKS!')),
+             ("Here are the funniest words people wrote on the wall.", ('countdown', fw[:5], 10)),
+             ("Numbers five to two.", ('countdown', fw[5:9], 5)),
+             ("And number one is...", ('reveal', fw[9])),
+             ("What will you write? Add your brick!", ('cta', 'WHAT WILL', 'YOU WRITE?'))]
+elif theme == 'challenge':
+    LINES = [("It's challenge time on the wall!", ('headline', 'WEEKLY', 'CHALLENGE')),
+             (f"This week's secret word is {WEEK_WORD.capitalize()}.", ('letters', WEEK_WORD, None)),
+             ("Write just one letter of it on your brick.", ('brick', WEEK_WORD[0], CORAL)),
+             ("Can we spell it in order by Saturday?", ('letters', WEEK_WORD, 0)),
+             ("Grab a letter and place your brick!", ('cta', 'GRAB A', 'LETTER!'))]
+elif theme == 'challenge_result':
+    got = spelled(WEEK_WORD, s.get('letters', [])); done = got >= len(WEEK_WORD)
+    LINES = [("Did the wall spell this week's secret word?", ('headline', 'SECRET WORD', 'RESULTS')),
+             (f"The word was {WEEK_WORD.capitalize()}.", ('letters', WEEK_WORD, None)),
+             (("You did it! The wall spelled it in order!" if done else f"We got {got} of the {len(WEEK_WORD)} letters in order!"), ('letters', WEEK_WORD, got)),
+             ("A new secret word drops on Monday.", ('headline', 'NEW WORD', 'ON MONDAY')),
+             ("Keep building, and see you on the wall!", ('cta', 'KEEP', 'BUILDING!'))]
+elif theme == 'timelapse':
+    wk = s['week']; wk_total = sum(len(d[1]) for d in wk)
+    LINES = [("Here's how the wall grew this week!", ('timelapse', wk, 0.0)),
+             (f"{wk_total} new bricks in just seven days.", ('timelapse', wk, 1.0)),
+             ("Thank you to every single builder!", ('headline', 'THANK YOU', 'BUILDERS!')),
+             ("Next week, add yours too!", ('cta', 'ADD YOURS', 'NEXT WEEK'))]
 elif theme == 'streak':
     LINES = [(f"Our best builder has a {s['best_streak']}-day streak!", ('streak', s['best_streak'])),
              ("One brick a day, every day, and the rewards keep coming.", ('rewards',)),
@@ -103,7 +145,8 @@ async def film_brix(port):
             await pg.evaluate('p => window.pose(p)', brix_params(f / FPS))
             await pg.screenshot(path=os.path.join(BRIX, f'f{f:04d}.png'), omit_background=True)
         await br.close()
-asyncio.run(film_brix(serve()))
+TEST = os.environ.get('DB_TEST_FRAMES')   # e.g. '1,4,8': draw a few frames and stop (for checking a new theme)
+if not TEST: asyncio.run(film_brix(serve()))
 
 # ---------------- background footage ----------------
 CLIPS = []
@@ -163,6 +206,11 @@ def caption(img, t):
                 _cap[i] = im
             put(img, _cap[i], W / 2, 850, 1, clamp((t - st) / .1) * clamp((e - t) / .12))
 
+def spec_dur(t0):
+    return durs[S.index(t0)] if t0 in S else 2.0
+def fit_lab(txt, size=90, maxw=560):
+    while size > 30 and font(size).getlength(txt) > maxw: size -= 4
+    return size
 def scene(img, spec, t, t0, lt, version):
     kind = spec[0]
     if kind == 'breaking':
@@ -206,6 +254,46 @@ def scene(img, spec, t, t0, lt, version):
     elif kind == 'rewards':
         for i, (lab, col, kd) in enumerate((('GLAZED', MINT, 'plain'), ('GOLD', GOLD, 'gold'), ('DIAMOND', (170, 220, 255), 'plain'))):
             if lt > .2 + i * .25: put(img, brick_sprite(300, 130, col, kd, seed=i, label=lab, lsize=48).rotate((1 - i) * 10, expand=True), W / 2 + (i - 1) * 310, 400 + abs(i - 1) * 30, ease_out_back((lt - .2 - i * .25) / .3))
+    elif kind == 'letters':
+        word, hit = spec[1], spec[2]; n = len(word); bw = min(150, int(960 / n)); x0 = W / 2 - (n - 1) * bw / 2
+        for i, ch in enumerate(word):
+            if lt < .15 * i: continue
+            on = hit is None or i < hit
+            col = (GOLD if (hit is not None and hit >= n) else CORAL) if on else (70, 80, 90)
+            b = brick_sprite(bw - 10, int(bw * .9), col, 'gold' if col == GOLD else 'plain', seed=i, label=ch, lsize=int(bw * .55))
+            put(img, b, x0 + i * bw, 380, ease_out_back((lt - .15 * i) / .3))
+        if hit is not None and hit < n and lt > .3 * n:
+            put(img, pill(f'{hit} of {n} in order', 56, INK, MINT, 50, 116), W / 2, 560, ease_out_back((lt - .3 * n) / .3))
+        if hit is not None and hit >= n and lt > .3 * n:
+            put(img, pill('SPELLED IT!', 70, INK, GOLD, 60, 140), W / 2, 570, ease_out_back((lt - .3 * n) / .3))
+    elif kind == 'countdown':
+        words, top = spec[1], spec[2]; per = max(.45, (spec_dur(t0) - .2) / max(1, len(words)))
+        i = min(len(words) - 1, int(max(0, lt) / per)); k = (max(0, lt) - i * per) / per
+        put(img, text_sprite(f'#{top - i}', 120, GOLD), W / 2, 200, ease_out_back(k / .3))
+        put(img, brick_sprite(620, 220, [CORAL, MINT, (95, 163, 176), (106, 143, 90), (207, 133, 133)][i % 5], 'plain', seed=i, label=words[i], lsize=fit_lab(words[i])), W / 2, 420, ease_out_back(k / .25))
+    elif kind == 'reveal':
+        if lt < .9:
+            d = ImageDraw.Draw(img); put(img, text_sprite('#1', 160, GOLD), W / 2, 260, 1 + .05 * math.sin(t * 30))
+        else:
+            put(img, text_sprite('#1', 110, GOLD), W / 2, 170, 1)
+            put(img, brick_sprite(680, 240, GOLD, 'gold', seed=1, label=spec[1], lsize=fit_lab(spec[1], 100)), W / 2, 420, ease_out_back((lt - .9) / .3))
+            dd = ImageDraw.Draw(img, 'RGBA')
+            for i in range(10): a = t * 2 + i; sparkle(dd, W / 2 + 400 * math.cos(a), 420 + 170 * math.sin(a * 1.3), 18, (255, 240, 170, 210))
+        flash(img, t, t0 + .9, .15, .6)
+    elif kind == 'timelapse':
+        wk, start = spec[1], spec[2]; span = sum(durs[:2]) + .4
+        prog = clamp((start * durs[0] + max(0, lt) + (0 if start == 0 else .4)) / span)
+        allb = [(di, c) for di, d in enumerate(wk) for c in d[1]]; shown = int(len(allb) * prog)
+        cols = 14; bw2, bh2 = 70, 34; rows = (len(allb) + cols - 1) // cols
+        sc = min(1.0, 560 / max(1, rows * bh2)); x0 = W / 2 - cols * bw2 * sc / 2; ybot = 640
+        dd = ImageDraw.Draw(img)
+        for j in range(shown):
+            r, c = divmod(j, cols); x = x0 + (c + (.5 if r % 2 else 0)) * bw2 * sc; y = ybot - (r + 1) * bh2 * sc
+            col = allb[j][1]; col = tuple(int(col.lstrip('#')[k:k + 2], 16) for k in (0, 2, 4)) if isinstance(col, str) else col
+            dd.rounded_rectangle([x + 2, y + 2, x + bw2 * sc - 2, y + bh2 * sc - 2], 4, fill=col)
+        di = allb[shown - 1][0] if shown else 0
+        put(img, text_sprite(wk[di][0], 96, GOLD), W / 2, 170, 1)
+        put(img, pill(f'+{shown} bricks', 56, INK, MINT, 50, 112), W / 2, 700, 1)
     elif kind == 'cta':
         slam(img, spec[1], fit(spec[1], 120), CREAM, 220, t, t0); slam(img, spec[2], fit(spec[2], 190), GOLD, 390, t, t0 + .45)
         if lt > 1.0: put(img, pill(SITE, 52, INK, MINT, 50, 112), W / 2 - 150, 600, ease_out_back((lt - 1.0) / .3))
@@ -232,6 +320,10 @@ def render(version, path):
     for f in range(int(TOTAL * FPS)): p.stdin.write(frame(f / FPS, version).convert('RGB').tobytes())
     p.stdin.close()
     if p.wait() == 0: os.replace(tmp, path)
+if TEST:
+    ts = [float(x) for x in TEST.split(',')]; m = Image.new('RGB', (270 * len(ts), 480))
+    for i, x in enumerate(ts): m.paste(frame(x, 'main').convert('RGB').resize((270, 480)), (i * 270, 0))
+    m.save(os.path.join(OUT, 'test.jpg')); print('test frames', theme, S); sys.exit()
 date = s.get('date', 'today')
 render('main', os.path.join(OUT, f'DailyBrick_{date}.mp4'))
 render('tiktok', os.path.join(OUT, f'DailyBrick_{date}_TikTok.mp4'))
@@ -303,19 +395,23 @@ subprocess.check_call(['ffmpeg', '-y', '-v', 'error', '-i', os.path.join(OUT, f'
 os.replace(yt + '.tmp.mp4', yt)
 
 # ---------------- captions for every platform ----------------
-HOOK = {'race': f"🚨 Brick #{nxt:,} is only {left} bricks away, and whoever places it wins a FREE Gold brick + a month of Supporter! 🏆",
+HOOK = {'funny': f"😂 We hit {s.get('milestone', 500)} bricks! Here are the 10 funniest words people wrote on the wall. Number 1 is a classic 🏆",
+        'challenge': f"🧩 WEEKLY CHALLENGE: this week's secret word is {WEEK_WORD}! Write ONE letter of it on your brick. Can the wall spell it in order by Saturday?",
+        'challenge_result': f"🧩 Secret word results: the word was {WEEK_WORD}, and the wall got {spelled(WEEK_WORD, s.get('letters', []))} of {len(WEEK_WORD)} letters in order! New word on Monday.",
+        'timelapse': f"⏩ The Daily Brick wall's week in 15 seconds: {sum(len(d[1]) for d in s.get('week', []))} new bricks in 7 days! Thank you, builders 🧱",
+        'race': f"🚨 Brick #{nxt:,} is only {left} bricks away, and whoever places it wins a FREE Gold brick + a month of Supporter! 🏆",
         'wall': f"🧱 Wall update: {total:,} bricks from {s['users']} builders, and {s['today']} went up today alone!",
         'invite': "🎁 Invite a friend to Daily Brick and you BOTH get a free Gold brick (up to 20 friends)!",
         'streak': f"🔥 Our best builder is on a {s['best_streak']}-day streak! 7 days = a Glazed brick, 30 days = a Gold one.",
         'towers': "🏰 Own a business? Every 70 bricks a new tower goes up, and your logo can be on it for R99 / 30 days."}[theme]
-CTA = {'race': 'Will it be you?', 'wall': 'Your free brick for today is waiting.', 'invite': 'Start sharing today!', 'streak': 'Start your streak today, it\'s free!', 'towers': 'Claim your tower before someone else does!'}[theme]
+CTA = {'funny': 'What will you write?', 'challenge': 'Grab a letter!', 'challenge_result': 'Keep building!', 'timelapse': 'Add yours next week!', 'race': 'Will it be you?', 'wall': 'Your free brick for today is waiting.', 'invite': 'Start sharing today!', 'streak': 'Start your streak today, it\'s free!', 'towers': 'Claim your tower before someone else does!'}[theme]
 TAGS = '#DailyBrick #SouthAfrica #Mzansi'
 caps = {
  'facebook': f"{HOOK}\n{CTA} 👉 https://{SITE}/?src=fb\n{TAGS}",
  'instagram': f"{HOOK}\n{CTA} 👆 Link in bio\n#DailyBrick #OneBrickADay #SouthAfrica #Mzansi #reels",
  'tiktok': f"{HOOK.split('!')[0]}! 🧱 Scan the QR at the end (free) #DailyBrick #fyp #SouthAfrica #Mzansi #foryou",
  'whatsapp': f"{HOOK} {CTA} It takes 30 seconds 👉 https://{SITE}/?src=wa",
- 'youtube_title': {'race': f"🚨 Brick #{nxt} Is Almost Here! #DailyBrick #Shorts", 'wall': "🧱 Daily Brick Wall Update #DailyBrick #Shorts", 'invite': "🎁 Free Gold Brick For You AND A Friend #DailyBrick #Shorts", 'streak': f"🔥 A {s['best_streak']}-Day Streak! #DailyBrick #Shorts", 'towers': "🏰 Put Your Logo On The Wall #DailyBrick #Shorts"}[theme][:100],
+ 'youtube_title': {'funny': "😂 The Funniest Words In Our First 500 Bricks #DailyBrick #Shorts", 'challenge': f"🧩 Can We Spell {WEEK_WORD} With Bricks? #DailyBrick #Shorts", 'challenge_result': f"🧩 Did The Wall Spell {WEEK_WORD}? #DailyBrick #Shorts", 'timelapse': "⏩ One Week Of Building In 15 Seconds #DailyBrick #Shorts", 'race': f"🚨 Brick #{nxt} Is Almost Here! #DailyBrick #Shorts", 'wall': "🧱 Daily Brick Wall Update #DailyBrick #Shorts", 'invite': "🎁 Free Gold Brick For You AND A Friend #DailyBrick #Shorts", 'streak': f"🔥 A {s['best_streak']}-Day Streak! #DailyBrick #Shorts", 'towers': "🏰 Put Your Logo On The Wall #DailyBrick #Shorts"}[theme][:100],
  'youtube_description': f"{HOOK} {CTA} https://{SITE}/?src=yt\n🔔 Subscribe for the daily wall update!\n{TAGS}",
 }
 json.dump({'theme': theme, 'captions': caps, 'main': f'DailyBrick_{date}.mp4', 'tiktok': f'DailyBrick_{date}_TikTok.mp4', 'youtube': f'DailyBrick_{date}_YouTube.mp4'}, open(os.path.join(OUT, 'result.json'), 'w'), ensure_ascii=False, indent=1)
