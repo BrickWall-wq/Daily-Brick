@@ -28,7 +28,8 @@ if theme == 'race':
 elif theme == 'wall':
     LINES = [("Hey, it's Brix with your wall update!", ('headline', 'WALL', 'UPDATE')),
              (f"The wall now has {total} bricks, from {s['users']} builders.", ('counter', total, f"bricks from {s['users']} builders")),
-             (f"Today alone, {s['today']} new bricks went up.", ('counter', s['today'], 'new bricks today!')),
+             (f"Today alone, {s['today']} new bricks went up.", ('counter', s['today'], 'new bricks today!')) if s['today'] >= 10 else
+             (f"Our best builder is on a {s['best_streak']}-day streak!", ('streak', s['best_streak'])),
              ("Your free brick for today is still waiting.", ('brick', 'YOURS?', CORAL)),
              ("Tap the link and add yours!", ('cta', 'ADD YOUR', 'BRICK'))]
 elif theme == 'invite':
@@ -235,6 +236,72 @@ date = s.get('date', 'today')
 render('main', os.path.join(OUT, f'DailyBrick_{date}.mp4'))
 render('tiktok', os.path.join(OUT, f'DailyBrick_{date}_TikTok.mp4'))
 
+# ---------------- YouTube version: the same video plus a short "subscribe" ending ----------------
+SUB_TXT = "Subscribe for the daily wall update!"
+fn = os.path.join(OUT, 'vo_sub.wav')
+with wave.open(fn, 'wb') as w: voice.synthesize_wav(SUB_TXT, w, syn_config=SynthesisConfig(length_scale=0.92, noise_scale=0.62, noise_w_scale=0.75))
+SUB_D = float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', fn]))
+SUB_T = round(SUB_D + 1.6, 2); SUB_V = 0.3
+raw = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', fn, '-f', 's16le', '-ac', '1', '-ar', str(SR), '-'])
+x = np.frombuffer(raw, np.int16) / 32768.0; sv = np.zeros(int(SUB_T * SR) + SR); j = int(SUB_V * SR); sv[j:j + len(x)] += x
+srms = np.array([np.sqrt(np.mean(sv[k * hop:(k + 1) * hop] ** 2) + 1e-12) for k in range(int(SUB_T * FPS) + 2)])
+srms /= max(1e-6, np.percentile(srms[srms > 0.01], 95)); SM = np.convolve(np.clip((srms - .08) / .75, 0, 1) ** .8, [.25, .5, .25], 'same')
+BRIX_SUB = os.path.join(OUT, 'brix_sub'); os.makedirs(BRIX_SUB, exist_ok=True)
+async def film_sub(port):
+    from playwright.async_api import async_playwright
+    async with async_playwright() as p:
+        exe = '/usr/bin/google-chrome' if os.path.exists('/usr/bin/google-chrome') else None
+        br = await p.chromium.launch(executable_path=exe, args=['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+        pg = await br.new_page(viewport={'width': 1000, 'height': 1150})
+        await pg.goto(f'http://127.0.0.1:{port}/brix.html'); await pg.wait_for_timeout(1500)
+        for f in range(int(SUB_T * FPS) + 1):
+            t = f / FPS; m = float(SM[min(len(SM) - 1, f)])
+            await pg.evaluate('p => window.pose(p)', dict(mouth=m, blink=1.0 if abs(t - SUB_T + .5) < .06 else 0, brow=.6, pose='up' if t < SUB_V + SUB_D else 'wave',
+                              wave=(math.sin(t * 9) - 1) / 2, tilt=3 * math.sin(t * 1.3) + 2 * m * math.sin(t * 7), turn=0, nod=.03 * m, bob=.02 * math.sin(t * 2.1)))
+            await pg.screenshot(path=os.path.join(BRIX_SUB, f'f{f:04d}.png'), omit_background=True)
+        await br.close()
+asyncio.run(film_sub(serve()))
+def sub_button(t):
+    b = Image.new('RGBA', (620, 150)); d = ImageDraw.Draw(b)
+    d.rounded_rectangle([0, 0, 619, 149], 75, fill=(204, 0, 0, 255))
+    sp = text_sprite('SUBSCRIBE', 80, (255, 255, 255), shadow=False); b.alpha_composite(sp, (310 - sp.width // 2, 75 - sp.height // 2))
+    return b
+def sub_frame(t):
+    img = film(2, 40 + t * FPS, dark=.4); shade(img, True); shade(img, False, 900, 200)
+    put(img, LOGO.resize((240, 173)), W / 2, 170, ease_out_back(t / .3))
+    tapped = t > SUB_V + SUB_D * .6
+    btn = sub_button(t)
+    if tapped:   # after the tap: grey "SUBSCRIBED" with a bell
+        btn = Image.new('RGBA', (620, 150)); d = ImageDraw.Draw(btn); d.rounded_rectangle([0, 0, 619, 149], 75, fill=(90, 90, 90, 255))
+        sp = text_sprite('SUBSCRIBED ✓', 70, (255, 255, 255), shadow=False); btn.alpha_composite(sp, (310 - sp.width // 2, 75 - sp.height // 2))
+    put(img, btn, W / 2, 400, ease_out_back((t - .2) / .3) * (1 + .04 * math.sin(t * 8) * (not tapped)))
+    slam(img, 'for the daily wall update', 60, CREAM, 540, t, .5)
+    # a finger taps the button
+    tt = SUB_V + SUB_D * .6
+    if t > tt - .5 and t < tt + .6:
+        k = clamp((t - (tt - .5)) / .5); fx, fy = W / 2 + 180, 400 + 260 * (1 - ease_out(k))
+        d = ImageDraw.Draw(img); d.ellipse([fx - 34, fy - 34, fx + 34, fy + 34], fill=(255, 255, 255, 220))
+        if t > tt: r = 40 + 200 * (t - tt) / .6; d.ellipse([fx - r, fy - r, fx + r, fy + r], outline=(255, 255, 255, int(255 * (1 - (t - tt) / .6))), width=8)
+    p = os.path.join(BRIX_SUB, f'f{min(int(SUB_T * FPS), int(round(t * FPS))):04d}.png')
+    if os.path.exists(p):
+        hm = Image.open(p).convert('RGBA'); img.alpha_composite(hm, (int(W / 2 - hm.width / 2), int(H - hm.height + 30)))
+    put(img, LOGO.resize((180, 130)), 120, 110)
+    return img
+sub_mp4 = os.path.join(OUT, 'sub_end.mp4'); sub_wav = os.path.join(OUT, 'sub_end.wav')
+# a soft music bed under the subscribe line
+subprocess.check_call(['ffmpeg', '-y', '-v', 'error', '-i', os.path.join(OUT, 'mix.wav'), '-i', fn, '-filter_complex',
+    f'[0:a]atrim=2:{2 + SUB_T:.2f},asetpts=N/SR/TB,volume=0.3[b];[1:a]adelay={int(SUB_V * 1000)}|{int(SUB_V * 1000)},volume=1.6[v];[b][v]amix=inputs=2:duration=first:normalize=0,afade=t=out:st={SUB_T - 0.6:.2f}:d=0.6',
+    '-ar', '44100', '-ac', '2', sub_wav])
+p = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', '-i', sub_wav,
+                      '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-shortest', sub_mp4], stdin=subprocess.PIPE)
+for f in range(int(SUB_T * FPS)): p.stdin.write(sub_frame(f / FPS).convert('RGB').tobytes())
+p.stdin.close(); p.wait()
+yt = os.path.join(OUT, f'DailyBrick_{date}_YouTube.mp4')
+subprocess.check_call(['ffmpeg', '-y', '-v', 'error', '-i', os.path.join(OUT, f'DailyBrick_{date}.mp4'), '-i', sub_mp4, '-filter_complex',
+    '[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]', '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', yt + '.tmp.mp4'])
+os.replace(yt + '.tmp.mp4', yt)
+
 # ---------------- captions for every platform ----------------
 HOOK = {'race': f"🚨 Brick #{nxt:,} is only {left} bricks away, and whoever places it wins a FREE Gold brick + a month of Supporter! 🏆",
         'wall': f"🧱 Wall update: {total:,} bricks from {s['users']} builders, and {s['today']} went up today alone!",
@@ -249,9 +316,9 @@ caps = {
  'tiktok': f"{HOOK.split('!')[0]}! 🧱 Scan the QR at the end (free) #DailyBrick #fyp #SouthAfrica #Mzansi #foryou",
  'whatsapp': f"{HOOK} {CTA} It takes 30 seconds 👉 https://{SITE}/?src=wa",
  'youtube_title': {'race': f"🚨 Brick #{nxt} Is Almost Here! #DailyBrick #Shorts", 'wall': "🧱 Daily Brick Wall Update #DailyBrick #Shorts", 'invite': "🎁 Free Gold Brick For You AND A Friend #DailyBrick #Shorts", 'streak': f"🔥 A {s['best_streak']}-Day Streak! #DailyBrick #Shorts", 'towers': "🏰 Put Your Logo On The Wall #DailyBrick #Shorts"}[theme][:100],
- 'youtube_description': f"{HOOK} {CTA} https://{SITE}/?src=yt {TAGS}",
+ 'youtube_description': f"{HOOK} {CTA} https://{SITE}/?src=yt\n🔔 Subscribe for the daily wall update!\n{TAGS}",
 }
-json.dump({'theme': theme, 'captions': caps, 'main': f'DailyBrick_{date}.mp4', 'tiktok': f'DailyBrick_{date}_TikTok.mp4'}, open(os.path.join(OUT, 'result.json'), 'w'), ensure_ascii=False, indent=1)
+json.dump({'theme': theme, 'captions': caps, 'main': f'DailyBrick_{date}.mp4', 'tiktok': f'DailyBrick_{date}_TikTok.mp4', 'youtube': f'DailyBrick_{date}_YouTube.mp4'}, open(os.path.join(OUT, 'result.json'), 'w'), ensure_ascii=False, indent=1)
 with open(os.path.join(OUT, 'captions.txt'), 'w') as f:
-    f.write(f"Daily Brick video for {date} (theme: {theme})\n\nFACEBOOK\n{caps['facebook']}\n\nINSTAGRAM (link in bio)\n{caps['instagram']}\n\nTIKTOK (post the TikTok version)\n{caps['tiktok']}\nPinned comment: {SITE}\n\nWHATSAPP\n{caps['whatsapp']}\n\nYOUTUBE SHORTS\nTitle: {caps['youtube_title']}\nDescription: {caps['youtube_description']}\n")
+    f.write(f"Daily Brick video for {date} (theme: {theme})\n\nFACEBOOK\n{caps['facebook']}\n\nINSTAGRAM (link in bio)\n{caps['instagram']}\n\nTIKTOK (post the TikTok version)\n{caps['tiktok']}\nPinned comment: {SITE}\n\nWHATSAPP\n{caps['whatsapp']}\n\nYOUTUBE SHORTS (post the YouTube version)\nTitle: {caps['youtube_title']}\nDescription: {caps['youtube_description']}\n")
 print('done', theme, TOTAL)
