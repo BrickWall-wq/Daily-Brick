@@ -1,0 +1,257 @@
+# Daily Brick: makes today's short social video with 3D Brix, plus captions for every platform.
+# Usage: python3 daily.py stats.json OUT_DIR VOICE.onnx
+# stats.json: {"total": 455, "users": 43, "best_streak": 27, "today": 24, "next": 500, "towers_built": 6, "towers_free": 5, "date": "2026-11-30"}
+import sys, os, json, math, random, subprocess, textwrap, wave, asyncio, threading, http.server, functools, socket
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+KIT = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, KIT)
+from vlib import W, H, FPS, clamp, ease_out_back, ease_out, text_sprite, put, brick_sprite, sparkle, flame, font
+
+STATS, OUT, VOICE = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3]
+os.makedirs(OUT, exist_ok=True)
+NAVY = (9, 24, 38); MINT = (95, 214, 196); CORAL = (255, 122, 92); CREAM = (255, 246, 232); GOLD = (246, 196, 64); INK = (8, 22, 26); RED = (226, 40, 52); WA = (37, 211, 102)
+SITE = 'daily-brick.vercel.app'
+
+# ---------------- today's theme ----------------
+s = STATS; total, nxt = s['total'], s['next']; left = max(0, nxt - total)
+day = int(s['date'].replace('-', '')) if 'date' in s else 0
+if left <= 60: theme = 'race'
+else: theme = ['wall', 'invite', 'streak', 'towers', 'race'][day % 5]
+if theme == 'towers' and not s.get('towers_free'): theme = 'wall'
+# each line: (spoken words, scene)
+if theme == 'race':
+    LINES = [("Breaking news from the wall!", ('breaking',)),
+             (f"We're at {total} bricks.", ('counter', total, 'bricks on the wall!')),
+             (f"Only {left} bricks to go until brick number {nxt}!", ('progress', total, nxt)),
+             ("Whoever places it wins a free Gold brick, and a month of Supporter.", ('prize', nxt)),
+             ("Will it be you? Place yours now!", ('cta', 'WILL IT BE', 'YOU?'))]
+elif theme == 'wall':
+    LINES = [("Hey, it's Brix with your wall update!", ('headline', 'WALL', 'UPDATE')),
+             (f"The wall now has {total} bricks, from {s['users']} builders.", ('counter', total, f"bricks from {s['users']} builders")),
+             (f"Today alone, {s['today']} new bricks went up.", ('counter', s['today'], 'new bricks today!')),
+             ("Your free brick for today is still waiting.", ('brick', 'YOURS?', CORAL)),
+             ("Tap the link and add yours!", ('cta', 'ADD YOUR', 'BRICK'))]
+elif theme == 'invite':
+    LINES = [("Want a free Gold brick?", ('brick', 'GOLD', GOLD)),
+             ("Invite a friend to Daily Brick.", ('pill', 'Share your link on', 'WhatsApp')),
+             ("When they place their first brick, you both get one!", ('two',)),
+             ("Up to twenty friends. Start sharing today!", ('cta', 'SHARE YOUR', 'LINK'))]
+elif theme == 'streak':
+    LINES = [(f"Our best builder has a {s['best_streak']}-day streak!", ('streak', s['best_streak'])),
+             ("One brick a day, every day, and the rewards keep coming.", ('rewards',)),
+             ("Seven days gets you a Glazed brick, and thirty days a Gold one.", ('headline', '7 days = GLAZED', '30 days = GOLD')),
+             ("Start your streak today. It's free!", ('cta', 'START YOUR', 'STREAK'))]
+else:
+    LINES = [("Own a business?", ('headline', 'OWN A', 'BUSINESS?')),
+             ("Every seventy bricks, a new tower goes up on the wall.", ('counter', s['towers_built'], 'towers on the wall')),
+             ("Put your logo on one for just ninety-nine rand for thirty days.", ('pill', 'Your logo on a tower', 'R99 / 30 days')),
+             ("Tap the link and claim your tower!", ('cta', 'CLAIM YOUR', 'TOWER'))]
+
+# ---------------- voice ----------------
+from piper import PiperVoice, SynthesisConfig
+voice = PiperVoice.load(VOICE, config_path=VOICE + '.json')
+durs = []
+for i, (txt, _) in enumerate(LINES):
+    fn = os.path.join(OUT, f'vo_{i}.wav')
+    with wave.open(fn, 'wb') as w: voice.synthesize_wav(txt, w, syn_config=SynthesisConfig(length_scale=0.92, noise_scale=0.62, noise_w_scale=0.75))
+    durs.append(float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', fn])))
+S = []; t = 0.0
+for i, d in enumerate(durs): t += 0.5 if i == 0 else 0.4; S.append(round(t, 3)); t += d
+TOTAL = round(t + 2.6, 2)
+json.dump({'starts': S, 'durs': durs, 'texts': [l[0] for l in LINES], 'total': TOTAL, 'theme': theme}, open(os.path.join(OUT, 'timeline.json'), 'w'))
+subprocess.check_call([sys.executable, os.path.join(KIT, 'music.py'), OUT, str(TOTAL)])
+
+# ---------------- Brix: 3D presenter, lip-synced ----------------
+SR = 22050; NF = int(TOTAL * FPS) + 2; vo = np.zeros(int(TOTAL * SR) + SR)
+for i, st in enumerate(S):
+    raw = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', os.path.join(OUT, f'vo_{i}.wav'), '-f', 's16le', '-ac', '1', '-ar', str(SR), '-'])
+    x = np.frombuffer(raw, np.int16) / 32768.0; j = int(st * SR); vo[j:j + len(x)] += x
+hop = SR // FPS
+rms = np.array([np.sqrt(np.mean(vo[k * hop:(k + 1) * hop] ** 2) + 1e-12) for k in range(NF)])
+rms /= max(1e-6, np.percentile(rms[rms > 0.01], 95))
+MOUTH = np.convolve(np.clip((rms - .08) / .75, 0, 1) ** .8, [.25, .5, .25], 'same')
+rng = random.Random(day); BL = []; tb = 1.4
+while tb < TOTAL: BL.append(tb); tb += rng.uniform(2.2, 3.6)
+def line_at(t):
+    k = -1
+    for i, st in enumerate(S):
+        if t >= st - .2: k = i
+    return k
+def brix_params(t):
+    f = min(NF - 1, int(t * FPS)); m = float(MOUTH[f]); k = line_at(t)
+    pose = 'wave' if k <= 0 or t > S[-1] + durs[-1] - 0.1 else ('open' if k % 2 == 0 else 'idle')
+    if LINES[max(k, 0)][1][0] in ('prize', 'brick') and k > 0: pose = 'up'
+    blink = max([0] + [1 - abs(t - b) / .07 for b in BL if abs(t - b) < .07])
+    return dict(mouth=m, blink=blink, brow=(0.6 if pose == 'open' else 0.2) + min(1, max(0, (m - .7) * 3)) * .5, pose=pose,
+                wave=(math.sin(t * 9) - 1) / 2, tilt=3 * math.sin(t * 1.3) + 2 * m * math.sin(t * 7), turn=.06 * math.sin(t * .55), nod=.03 * m, bob=.02 * math.sin(t * 2.1))
+BRIX = os.path.join(OUT, 'brix'); os.makedirs(BRIX, exist_ok=True)
+def serve():
+    sock = socket.socket(); sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]; sock.close()
+    h = functools.partial(http.server.SimpleHTTPRequestHandler, directory=KIT)
+    h.log_message = lambda *a: None
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', port), h); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return port
+async def film_brix(port):
+    from playwright.async_api import async_playwright
+    async with async_playwright() as p:
+        exe = '/usr/bin/google-chrome' if os.path.exists('/usr/bin/google-chrome') else None
+        br = await p.chromium.launch(executable_path=exe, args=['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+        pg = await br.new_page(viewport={'width': 1000, 'height': 1150})
+        await pg.goto(f'http://127.0.0.1:{port}/brix.html'); await pg.wait_for_timeout(1500)
+        for f in range(int(TOTAL * FPS) + 1):
+            await pg.evaluate('p => window.pose(p)', brix_params(f / FPS))
+            await pg.screenshot(path=os.path.join(BRIX, f'f{f:04d}.png'), omit_background=True)
+        await br.close()
+asyncio.run(film_brix(serve()))
+
+# ---------------- background footage ----------------
+CLIPS = []
+for c in ('1_Wall_Aerial', '2_Wall_Flyalong', '3_Wall_PullBack'):
+    d = os.path.join(OUT, 'bg_' + c); os.makedirs(d, exist_ok=True)
+    if not os.listdir(d): subprocess.check_call(['ffmpeg', '-v', 'error', '-i', os.path.join(KIT, 'clips', c + '.mp4'), '-vf', f'scale={W}:{H}', '-q:v', '4', os.path.join(d, 'f%04d.jpg')])
+    CLIPS.append((d, len(os.listdir(d))))
+_fc = {}
+def film(ci, i, dark=0.3, blur=0):
+    d, n = CLIPS[ci % 3]; i = int(i) % (2 * n - 2); i = i if i < n else 2 * n - 2 - i   # play back and forth
+    key = (ci, i, dark, blur)
+    if key not in _fc:
+        if len(_fc) > 4: _fc.clear()
+        im = Image.open(os.path.join(d, f'f{i + 1:04d}.jpg')).convert('RGB')
+        if blur: im = im.filter(ImageFilter.GaussianBlur(blur))
+        im = im.convert('RGBA'); im.alpha_composite(Image.new('RGBA', (W, H), NAVY + (int(255 * dark),))); _fc[key] = im
+    return _fc[key].copy()
+
+# ---------------- drawing helpers ----------------
+def shade(img, top=True, h=760, a=200):
+    sh = Image.new('RGBA', (W, h)); d = ImageDraw.Draw(sh)
+    for y in range(h):
+        k = (1 - y / h) if top else (y / h); d.line([(0, y), (W, y)], fill=NAVY + (int(a * k ** 1.5),))
+    img.alpha_composite(sh, (0, 0 if top else H - h))
+def pill(txt, size, fg, bg, padx=50, h=None):
+    sp = text_sprite(txt, size, fg, shadow=False); h = h or int(size * 1.9)
+    im = Image.new('RGBA', (sp.width + 2 * padx - 60, h)); d = ImageDraw.Draw(im)
+    d.rounded_rectangle([0, 0, im.width - 1, h - 1], h // 2, fill=bg + (255,)); im.alpha_composite(sp, ((im.width - sp.width) // 2, h // 2 - sp.height // 2))
+    return im
+def slam(img, txt, size, col, cy, t, t0):
+    if t >= t0: put(img, text_sprite(txt, size, col), W / 2, cy, 2.0 - ease_out(clamp((t - t0) / .18)), clamp((t - t0) / .06))
+def flash(img, t, t0, dur=.15, a=.55):
+    if t0 <= t < t0 + dur: img.alpha_composite(Image.new('RGBA', (W, H), (255, 255, 255, int(255 * a * (1 - (t - t0) / dur)))))
+def fit(txt, size, maxw=980):
+    while size > 40 and text_sprite(txt, size, CREAM).width > maxw: size -= 6
+    return size
+LOGO = Image.new('RGBA', (360, 260))
+for col, cx, cy in ((CORAL, 100, 190), (MINT, 260, 190), (GOLD, 180, 112)):
+    b = brick_sprite(150, 66, col, 'plain', seed=3); LOGO.alpha_composite(b, (int(cx - b.width / 2), int(cy - b.height / 2)))
+def qrcard(path):
+    q = Image.open(path).convert('RGBA').resize((230, 230), Image.LANCZOS)
+    c = Image.new('RGBA', (260, 330)); d = ImageDraw.Draw(c); d.rounded_rectangle([0, 0, 259, 329], 24, fill=(255, 255, 255, 255))
+    c.alpha_composite(q, (15, 12)); sp = text_sprite('Scan me', 34, INK, shadow=False); c.alpha_composite(sp, ((260 - sp.width) // 2, 252))
+    return c
+QR = {'main': qrcard(os.path.join(KIT, 'DailyBrick_QR.png')), 'tiktok': qrcard(os.path.join(KIT, 'DailyBrick_QR_TikTok.png'))}
+_cap = {}
+def caption(img, t):
+    for i, st in enumerate(S[:-1]):
+        e = st + durs[i] + .15
+        if st <= t < e:
+            if i not in _cap:
+                sps = [text_sprite(l, 42, CREAM, shadow=False, medium=True) for l in textwrap.wrap(LINES[i][0], 34)]
+                w = max(x.width for x in sps) + 30; h = sum(x.height - 20 for x in sps) + 34
+                im = Image.new('RGBA', (w, h)); ImageDraw.Draw(im).rounded_rectangle([0, 0, w - 1, h - 1], 24, fill=(0, 0, 0, 160))
+                y = 6
+                for x in sps: im.alpha_composite(x, ((w - x.width) // 2, y - 6)); y += x.height - 20
+                _cap[i] = im
+            put(img, _cap[i], W / 2, 850, 1, clamp((t - st) / .1) * clamp((e - t) / .12))
+
+def scene(img, spec, t, t0, lt, version):
+    kind = spec[0]
+    if kind == 'breaking':
+        slam(img, 'BREAKING', 150, (255, 255, 255), 270, t, t0)
+        put(img, pill('NEWS FROM THE WALL', 64, (255, 255, 255), RED, 50, 130), W / 2, 430, ease_out_back((lt - .3) / .3))
+    elif kind == 'counter':
+        n, sub = spec[1], spec[2]; v = int(n * clamp(lt / 1.0) ** .5) if n > 30 else min(n, int(max(0, lt) * 25) + 1)
+        put(img, text_sprite(f'{v:,}', 230, CREAM), W / 2, 330, 1 + .05 * (v < n) * math.sin(t * 40))
+        slam(img, sub, fit(sub, 72), MINT, 520, t, t0 + .4)
+    elif kind == 'progress':
+        tot, nx = spec[1], spec[2]
+        slam(img, f'Brick #{nx:,} is', 80, CREAM, 220, t, t0)
+        slam(img, f'{nx - tot} BRICKS AWAY', fit(f'{nx - tot} BRICKS AWAY', 120), GOLD, 360, t, t0 + .5)
+        bw = 860; bar = Image.new('RGBA', (bw + 20, 70)); d = ImageDraw.Draw(bar)
+        d.rounded_rectangle([0, 0, bw + 19, 69], 35, fill=(255, 255, 255, 70)); d.rounded_rectangle([10, 10, 10 + int(bw * tot / nx), 59], 25, fill=MINT + (255,))
+        put(img, bar, W / 2, 520, 1, clamp((lt - .8) / .3))
+        put(img, text_sprite(f'{tot:,} / {nx:,}', 60, CREAM), W / 2, 620, 1, clamp((lt - .8) / .3))
+    elif kind == 'prize':
+        slam(img, 'THE PRIZE', 110, GOLD, 200, t, t0)
+        put(img, brick_sprite(520, 232, GOLD, 'gold', seed=9, label=f'#{spec[1]:,}', lsize=100), W / 2, 420, ease_out_back((lt - .3) / .3))
+        if lt > 1.5: put(img, pill('+ 1 month Supporter FREE', 54, INK, MINT, 50, 116), W / 2, 640, ease_out_back((lt - 1.5) / .3))
+        d = ImageDraw.Draw(img, 'RGBA')
+        for i in range(10): a = t * 2 + i; sparkle(d, W / 2 + 360 * math.cos(a), 420 + 150 * math.sin(a * 1.3), 18, (255, 240, 170, 210))
+    elif kind == 'headline':
+        slam(img, spec[1], fit(spec[1], 130), CREAM, 260, t, t0); slam(img, spec[2], fit(spec[2], 130), GOLD, 420, t, t0 + .4)
+    elif kind == 'brick':
+        put(img, brick_sprite(560, 250, spec[2], 'gold' if spec[2] == GOLD else 'plain', seed=5, label=spec[1], lsize=110), W / 2, 380, ease_out_back(lt / .3))
+        d = ImageDraw.Draw(img, 'RGBA')
+        for i in range(8): a = t * 2 + i; sparkle(d, W / 2 + 380 * math.cos(a), 380 + 160 * math.sin(a * 1.3), 16, (255, 240, 170, 200))
+    elif kind == 'pill':
+        put(img, pill(spec[1], 64, CREAM, (20, 50, 60), 50, 120), W / 2, 280, ease_out_back(lt / .3))
+        put(img, pill(spec[2], 96, (255, 255, 255), WA if spec[2] == 'WhatsApp' else CORAL, 70, 170), W / 2, 460, ease_out_back((lt - .3) / .3))
+    elif kind == 'two':
+        slam(img, 'You BOTH get', 96, CREAM, 220, t, t0)
+        for i, (lab, x) in enumerate((('YOU', W / 2 - 230), ('FRIEND', W / 2 + 230))):
+            if lt > .3 + i * .25:
+                k = clamp((lt - .3 - i * .25) / .22); put(img, brick_sprite(400, 180, GOLD, 'gold', seed=i, label=lab, lsize=64), x, 480 - 500 * (1 - k) ** 2, 1)
+    elif kind == 'streak':
+        d = ImageDraw.Draw(img); flame(d, W / 2, 300, 2.4 + .1 * math.sin(t * 20))
+        n = min(spec[1], 1 + int(max(0, lt) * 30)); put(img, pill(f'{n}-day streak', 90, INK, GOLD, 60, 170), W / 2, 540, ease_out_back(lt / .25))
+    elif kind == 'rewards':
+        for i, (lab, col, kd) in enumerate((('GLAZED', MINT, 'plain'), ('GOLD', GOLD, 'gold'), ('DIAMOND', (170, 220, 255), 'plain'))):
+            if lt > .2 + i * .25: put(img, brick_sprite(300, 130, col, kd, seed=i, label=lab, lsize=48).rotate((1 - i) * 10, expand=True), W / 2 + (i - 1) * 310, 400 + abs(i - 1) * 30, ease_out_back((lt - .2 - i * .25) / .3))
+    elif kind == 'cta':
+        slam(img, spec[1], fit(spec[1], 120), CREAM, 220, t, t0); slam(img, spec[2], fit(spec[2], 190), GOLD, 390, t, t0 + .45)
+        if lt > 1.0: put(img, pill(SITE, 52, INK, MINT, 50, 112), W / 2 - 150, 600, ease_out_back((lt - 1.0) / .3))
+        if lt > 1.2: put(img, QR[version], W - 170, 660, ease_out_back((lt - 1.2) / .3))
+
+def frame(t, version):
+    k = max(0, line_at(t)); spec = LINES[k][1]; t0 = S[k]; lt = t - t0
+    img = film(k, lt * FPS + 20, dark=.45 if spec[0] in ('prize', 'brick', 'pill', 'two', 'rewards') else .3, blur=10 if spec[0] in ('prize', 'two', 'rewards') else 0)
+    shade(img, True); shade(img, False, 900, 200)
+    scene(img, spec, t, t0, lt, version)
+    if k > 0: flash(img, t, t0)
+    p = os.path.join(BRIX, f'f{min(int(TOTAL * FPS), int(round(t * FPS))):04d}.png')
+    if os.path.exists(p):
+        hm = Image.open(p).convert('RGBA'); img.alpha_composite(hm, (int(W / 2 - hm.width / 2 - (60 if spec[0] == 'cta' else 0)), int(H - hm.height + 30)))
+    put(img, LOGO.resize((180, 130)), 120, 110)
+    caption(img, t)
+    return img
+
+def render(version, path):
+    tmp = path + '.tmp.mp4'
+    p = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
+                          '-i', os.path.join(OUT, 'mix.wav'), '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-pix_fmt', 'yuv420p',
+                          '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', tmp], stdin=subprocess.PIPE)
+    for f in range(int(TOTAL * FPS)): p.stdin.write(frame(f / FPS, version).convert('RGB').tobytes())
+    p.stdin.close()
+    if p.wait() == 0: os.replace(tmp, path)
+date = s.get('date', 'today')
+render('main', os.path.join(OUT, f'DailyBrick_{date}.mp4'))
+render('tiktok', os.path.join(OUT, f'DailyBrick_{date}_TikTok.mp4'))
+
+# ---------------- captions for every platform ----------------
+HOOK = {'race': f"🚨 Brick #{nxt:,} is only {left} bricks away, and whoever places it wins a FREE Gold brick + a month of Supporter! 🏆",
+        'wall': f"🧱 Wall update: {total:,} bricks from {s['users']} builders, and {s['today']} went up today alone!",
+        'invite': "🎁 Invite a friend to Daily Brick and you BOTH get a free Gold brick (up to 20 friends)!",
+        'streak': f"🔥 Our best builder is on a {s['best_streak']}-day streak! 7 days = a Glazed brick, 30 days = a Gold one.",
+        'towers': "🏰 Own a business? Every 70 bricks a new tower goes up, and your logo can be on it for R99 / 30 days."}[theme]
+CTA = {'race': 'Will it be you?', 'wall': 'Your free brick for today is waiting.', 'invite': 'Start sharing today!', 'streak': 'Start your streak today, it\'s free!', 'towers': 'Claim your tower before someone else does!'}[theme]
+TAGS = '#DailyBrick #SouthAfrica #Mzansi'
+caps = {
+ 'facebook': f"{HOOK}\n{CTA} 👉 https://{SITE}/?src=fb\n{TAGS}",
+ 'instagram': f"{HOOK}\n{CTA} 👆 Link in bio\n#DailyBrick #OneBrickADay #SouthAfrica #Mzansi #reels",
+ 'tiktok': f"{HOOK.split('!')[0]}! 🧱 Scan the QR at the end (free) #DailyBrick #fyp #SouthAfrica #Mzansi #foryou",
+ 'whatsapp': f"{HOOK} {CTA} It takes 30 seconds 👉 https://{SITE}/?src=wa",
+ 'youtube_title': {'race': f"🚨 Brick #{nxt} Is Almost Here! #DailyBrick #Shorts", 'wall': "🧱 Daily Brick Wall Update #DailyBrick #Shorts", 'invite': "🎁 Free Gold Brick For You AND A Friend #DailyBrick #Shorts", 'streak': f"🔥 A {s['best_streak']}-Day Streak! #DailyBrick #Shorts", 'towers': "🏰 Put Your Logo On The Wall #DailyBrick #Shorts"}[theme][:100],
+ 'youtube_description': f"{HOOK} {CTA} https://{SITE}/?src=yt {TAGS}",
+}
+json.dump({'theme': theme, 'captions': caps, 'main': f'DailyBrick_{date}.mp4', 'tiktok': f'DailyBrick_{date}_TikTok.mp4'}, open(os.path.join(OUT, 'result.json'), 'w'), ensure_ascii=False, indent=1)
+with open(os.path.join(OUT, 'captions.txt'), 'w') as f:
+    f.write(f"Daily Brick video for {date} (theme: {theme})\n\nFACEBOOK\n{caps['facebook']}\n\nINSTAGRAM (link in bio)\n{caps['instagram']}\n\nTIKTOK (post the TikTok version)\n{caps['tiktok']}\nPinned comment: {SITE}\n\nWHATSAPP\n{caps['whatsapp']}\n\nYOUTUBE SHORTS\nTitle: {caps['youtube_title']}\nDescription: {caps['youtube_description']}\n")
+print('done', theme, TOTAL)
