@@ -341,6 +341,12 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
 .welcome h2 { margin: 0; font-size: 26px; line-height: 1.15; }
 .welcome p { margin: 0; }
 .welcome .btn { font-size: 18px; min-height: 56px; }
+.wkchart { display: flex; align-items: flex-end; gap: 6px; height: 150px; padding-top: 18px; }
+.wkchart .bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; min-width: 0; }
+.wkchart .fill { width: 100%; background: var(--mint); border-radius: 6px 6px 2px 2px; min-height: 3px; }
+.wkchart .bar.now .fill { background: repeating-linear-gradient(135deg, var(--mint) 0 6px, rgba(95,214,196,.55) 6px 12px); }
+.wkchart .n { font-size: 12px; font-weight: 700; color: var(--ink); }
+.wkchart .d { font-size: 10px; color: var(--muted); white-space: nowrap; }
 .srcrow { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .srcrow b { text-transform: capitalize; }
 @keyframes popin { from { transform: translateY(16px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -674,6 +680,11 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
         <div class="meta"><span>Today <strong id="oIncomeToday">R0</strong></span><span>7 days <strong id="oIncome7">R0</strong></span><span>All time <strong id="oIncomeAll">R0</strong></span></div>
         <div class="split" id="oSplit"></div>
         <p class="note" id="oTest"></p>
+      </div>
+      <div class="rewards" id="wkBox">
+        <div class="row"><h3>Weekly builders</h3><span class="tag" id="wkTag">…</span></div>
+        <p class="note" id="wkNow">People who placed at least one brick in the last 7 days.</p>
+        <div class="wkchart" id="wkChart" role="img" aria-label="Weekly builders chart"></div>
       </div>
       <div class="rewards" id="srcBox">
         <div class="row"><h3>Where people come from</h3><span class="tag">30 days</span></div>
@@ -1912,6 +1923,24 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     var r = await sb.rpc('owner_stats');
     if (r.error || !r.data) { $('oUpdated').textContent = friendly(r.error ? r.error.message : 'Could not load the numbers.'); return; }
     var s = r.data, inc = s.income || {};
+    sb.rpc('owner_weekly').then(function (q) {
+      var d = q && q.data; if (!d) return;
+      var diff = d.last7 - d.prev7;
+      $('wkTag').textContent = d.last7 + ' this week';
+      $('wkNow').textContent = d.last7 + ' builders in the last 7 days' + (d.prev7 ? ' (' + (diff >= 0 ? '+' : '') + diff + ' vs the 7 days before)' : '') + '. Bars: each week from Monday; the striped one is this week so far.';
+      var box = $('wkChart'); box.textContent = '';
+      var max = Math.max.apply(null, d.weeks.map(function (w) { return w.builders; }).concat([1]));
+      d.weeks.forEach(function (w, i) {
+        var b = document.createElement('div'); b.className = 'bar' + (i === d.weeks.length - 1 ? ' now' : '');
+        var dt = new Date(w.week + 'T12:00:00');
+        b.title = 'Week of ' + dt.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + ': ' + w.builders + ' builders, ' + w.bricks + ' bricks, ' + w.new_users + ' new users';
+        b.innerHTML = '<span class="n"></span><span class="fill"></span><span class="d"></span>';
+        b.children[0].textContent = w.builders;
+        b.children[1].style.height = Math.max(3, Math.round(100 * w.builders / max)) + 'px';
+        b.children[2].textContent = dt.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+        box.appendChild(b);
+      });
+    });
     sb.rpc('owner_sources').then(function (q) {
       var box = $('srcList'); box.textContent = '';
       var rows = (q && q.data) || [];
