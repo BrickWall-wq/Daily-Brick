@@ -139,7 +139,7 @@
     text(g, 'today', W / 2, 810, font('800', 84, 'c'), d.xmas ? C.gold : C.coral, easeOut(prog(t, 0.35, 0.5)));
     var a = easeOut(prog(t, 0.7, 0.5)); g.globalAlpha = a;
     g.fillStyle = d.xmas ? C.red : C.coral; rrect(g, 110, 1010, W - 220, 150, 24); g.fill(); g.globalAlpha = 1;
-    text(g, location.host || 'daily-brick.vercel.app', W / 2, 1052, font('600', 56, 'm'), d.xmas ? C.snow : C.coralInk, a);
+    text(g, location.host || 'daily-brick.com', W / 2, 1052, font('600', 56, 'm'), d.xmas ? C.snow : C.coralInk, a);
     text(g, 'Free to join  ·  link in bio', W / 2, 1220, font('500', 48), C.muted, easeOut(prog(t, 1.0, 0.5)));
   }
   var SCENES = { today: sceneToday, messages: sceneMessages, streaks: sceneStreaks, progress: sceneProgress };
@@ -340,7 +340,7 @@
     st.sb.addEventListener('click', function () { st.d.theme = THEMES[(THEMES.indexOf(st.d.theme) + 1) % THEMES.length]; st.t0 = performance.now(); });
     st.rb.addEventListener('click', startRec);
     root.querySelector('[data-r=share]').addEventListener('click', async function () {
-      if (navigator.canShare && navigator.canShare({ files: [st.file] })) { try { await navigator.share({ files: [st.file], text: 'One free brick a day. Join the wall: https://' + (location.host || 'daily-brick.vercel.app') }); } catch (e) {} }
+      if (navigator.canShare && navigator.canShare({ files: [st.file] })) { try { await navigator.share({ files: [st.file], text: 'One free brick a day. Join the wall: https://' + (location.host || 'daily-brick.com') }); } catch (e) {} }
       else save();
     });
     root.querySelector('[data-r=save]').addEventListener('click', save);

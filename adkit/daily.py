@@ -10,7 +10,7 @@ from vlib import W, H, FPS, clamp, ease_out_back, ease_out, text_sprite, put, br
 STATS, OUT, VOICE = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
 NAVY = (9, 24, 38); MINT = (95, 214, 196); CORAL = (255, 122, 92); CREAM = (255, 246, 232); GOLD = (246, 196, 64); INK = (8, 22, 26); RED = (226, 40, 52); WA = (37, 211, 102)
-SITE = 'daily-brick.vercel.app'
+SITE = 'daily-brick.com'
 
 # ---------------- today's theme ----------------
 s = STATS; total, nxt = s['total'], s['next']; left = max(0, nxt - total)
