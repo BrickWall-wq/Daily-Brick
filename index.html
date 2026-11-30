@@ -1146,16 +1146,20 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     ctx.restore();
   }
   var hit = [];
+  // draw the flat wall at the screen's real sharpness (up to 2x), so writing and photos stay crisp when zoomed in
+  var WR = Math.min(2, Math.max(1, window.devicePixelRatio || 1)), LW = 1040, LH = 640;
   function drawWall() {
     var cv = $('wall'), n = bricks.length, sc = $('wallscroll'), oldH = cv.getBoundingClientRect().height;
-    cv.height = Math.max(4, Math.ceil((n + 1) / COLS)) * BH;
+    LH = Math.max(4, Math.ceil((n + 1) / COLS)) * BH;
+    cv.width = LW * WR; cv.height = LH * WR;
     sizeWall();
     // newest bricks sit at the top: if a new row appears while someone is looking further down, keep their place
     var newH = cv.getBoundingClientRect().height;
     if (oldH && sc.scrollTop > 4 && newH > oldH) sc.scrollTop += newH - oldH;
     wallScrolled();
-    var ctx = cv.getContext('2d'), H = cv.height;
-    ctx.fillStyle = '#071820'; ctx.fillRect(0, 0, cv.width, H); hit = [];
+    var ctx = cv.getContext('2d'), H = LH;
+    ctx.setTransform(WR, 0, 0, WR, 0, 0); ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = '#071820'; ctx.fillRect(0, 0, LW, H); hit = [];
     function pos(i) { var row = Math.floor(i / COLS), col = i % COLS, off = row % 2 ? 0 : BW / 2; return { x: col * BW + off - BW / 2 + 4, y: H - (row + 1) * BH }; }
     bricks.forEach(function (b, i) {
       var p = pos(i), mine = user && b.user_id === user.id;
@@ -1167,19 +1171,19 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     { var f = pos(n); ctx.setLineDash([6, 5]); ctx.strokeStyle = CORAL; ctx.lineWidth = 2; ctx.strokeRect(f.x + 4, f.y + 4, BW - 8, BH - 8); ctx.setLineDash([]); }
     wallPos = pos;
     if (wallFirst && n) { wallFirst = false; focusNewest(false); }
-    if (!n) { ctx.fillStyle = '#8fb4b8'; ctx.font = '600 30px Figtree, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('The wall starts here. Be the first builder!', cv.width / 2, H / 2); }
+    if (!n) { ctx.fillStyle = '#8fb4b8'; ctx.font = '600 30px Figtree, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('The wall starts here. Be the first builder!', LW / 2, H / 2); }
   }
   // Zoom levels for the flat wall: 0 = fit the whole width; the others are the brick size compared with full size
   var WZ = [0, 0.55, 0.75, 1], wz = 2, wallPos = null, wallFirst = true;
   try { var wzs = parseInt(localStorage.getItem('db_wall_zoom'), 10); if (wzs >= 0 && wzs < WZ.length) wz = wzs; } catch (e) {}
   function sizeWall() {
     var cv = $('wall');
-    cv.style.width = WZ[wz] ? Math.round(cv.width * WZ[wz]) + 'px' : '100%';
+    cv.style.width = WZ[wz] ? Math.round(LW * WZ[wz]) + 'px' : '100%';
     $('wzOut').disabled = wz === 0; $('wzIn').disabled = wz === WZ.length - 1;
   }
   function focusNewest(smooth) {
     if (!wallPos) return;
-    var cv = $('wall'), sc = $('wallscroll'), k = cv.getBoundingClientRect().width / cv.width, f = wallPos(bricks.length);
+    var cv = $('wall'), sc = $('wallscroll'), k = cv.getBoundingClientRect().width / LW, f = wallPos(bricks.length);
     sc.scrollTo({ top: Math.max(0, f.y * k - 40), left: Math.max(0, (f.x + BW / 2) * k - sc.clientWidth / 2), behavior: smooth && !reduced ? 'smooth' : 'auto' });
   }
   function setZoom(z) {
@@ -1210,7 +1214,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   function wallScrolled() {
     var sc = $('wallscroll');
     $('wallfade').classList.toggle('off', sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4);
-    $('walltop').hidden = !wallPos || (function () { var cv = $('wall'), k = cv.getBoundingClientRect().width / cv.width, f = wallPos(bricks.length), x = (f.x + BW / 2) * k, y = (f.y + BH / 2) * k; return x > sc.scrollLeft && x < sc.scrollLeft + sc.clientWidth && y > sc.scrollTop && y < sc.scrollTop + sc.clientHeight; })();
+    $('walltop').hidden = !wallPos || (function () { var cv = $('wall'), k = cv.getBoundingClientRect().width / LW, f = wallPos(bricks.length), x = (f.x + BW / 2) * k, y = (f.y + BH / 2) * k; return x > sc.scrollLeft && x < sc.scrollLeft + sc.clientWidth && y > sc.scrollTop && y < sc.scrollTop + sc.clientHeight; })();
   }
   $('wallscroll').addEventListener('scroll', function () { wallScrolled(); if (!$('tip').hidden) $('tip').hidden = true; }, { passive: true });
   $('walltop').addEventListener('click', function () { focusNewest(true); });
@@ -1236,7 +1240,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   })();
   $('wall').addEventListener('click', function (e) {
     if (dragged) { dragged = false; return; }
-    var cv = e.currentTarget, r = cv.getBoundingClientRect(), px = (e.clientX - r.left) * (cv.width / r.width), py = (e.clientY - r.top) * (cv.height / r.height);
+    var cv = e.currentTarget, r = cv.getBoundingClientRect(), px = (e.clientX - r.left) * (LW / r.width), py = (e.clientY - r.top) * (LH / r.height);
     var h = null; for (var i = 0; i < hit.length; i++) { var q = hit[i]; if (px >= q.x && px <= q.x + q.w && py >= q.y && py <= q.y + q.h) { h = q; break; } }
     var tip = $('tip'); if (!h) { tip.hidden = true; return; }
     tip.textContent = '';
@@ -1253,7 +1257,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     var tcc = h.b.country || pr.country;
     if (validCC(tcc)) { s.insertAdjacentHTML('afterbegin', flagTag(tcc)); s.title = countryName(tcc); }
     tip.appendChild(s);
-    var fn = FIN_NAMES[h.b.finish];
+    var fn = GEMS[h.b.finish] ? null : FIN_NAMES[h.b.finish];
     var ph = h.b.photo_status === 'approved' ? ' · Photo' : (h.mine && h.b.photo_status === 'pending') ? ' · Photo waiting for approval' : (h.mine && h.b.photo_status === 'rejected') ? ' · Photo not approved' : '';
     tip.appendChild(document.createTextNode((fn ? ' · ' + fn : '') + (h.b.message ? ' · \u201c' + h.b.message + '\u201d' : '') + ph + ' · placed ' + h.b.placed_on));
     var acts = document.createElement('div'); acts.className = 'tip-acts';
@@ -1440,12 +1444,12 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     if (file.size > 15 * 1024 * 1024) { toast('That picture is too big. Choose one under 15 MB.'); return; }
     var url = URL.createObjectURL(file), im = new Image();
     im.onload = function () {
-      var W = 320, H = 160, c = document.createElement('canvas'); c.width = W; c.height = H; var x = c.getContext('2d');
+      var W = 960, H = 480, c = document.createElement('canvas'); c.width = W; c.height = H; var x = c.getContext('2d'); x.imageSmoothingQuality = 'high';
       var s = Math.max(W / im.naturalWidth, H / im.naturalHeight);
       x.drawImage(im, (W - im.naturalWidth * s) / 2, (H - im.naturalHeight * s) / 2, im.naturalWidth * s, im.naturalHeight * s);
       URL.revokeObjectURL(url);
-      var dataUrl = c.toDataURL('image/jpeg', .8);
-      c.toBlob(function (blob) { setPhoto(dataUrl, blob); }, 'image/jpeg', .8);
+      var dataUrl = c.toDataURL('image/jpeg', .86);
+      c.toBlob(function (blob) { setPhoto(dataUrl, blob); }, 'image/jpeg', .86);
     };
     im.onerror = function () { URL.revokeObjectURL(url); toast('That image could not be opened. Try another one.'); };
     im.src = url; e.target.value = '';
