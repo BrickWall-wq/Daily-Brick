@@ -325,6 +325,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
 #countrySel { width: 100%; min-height: 48px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--night); color: var(--ink); font: inherit; }
 .lb .nm img.flag { margin-right: 8px; }
 .swatch.flagc { position: relative; } .swatch.flagc::after { content: '\2691'; position: absolute; right: 3px; top: 1px; font-size: 11px; color: #fff; text-shadow: 0 0 2px #0b2230, 0 0 2px #0b2230; }
+.elfcard h3 { color: #7fe39c; }
 .race .racebar { height: 12px; border-radius: 6px; background: var(--night); overflow: hidden; border: 1px solid var(--line); margin: 6px 0; }
 .race .racebar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--mint), var(--coral)); transition: width .8s; }
 #giftTo, #giftNote, #giftLink, #annTitle, #annBody, #annBtn, #annLink, #annAction { width: 100%; min-height: 48px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--night); color: var(--ink); font: inherit; }
@@ -418,6 +419,11 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
       <div class="racebar"><i id="raceFill"></i></div>
       <p class="note" id="raceText">Whoever places brick #1,000 wins a free Gold brick and a month of Supporter.</p>
       <p class="note" id="raceWinner" hidden></p>
+    </div>
+
+    <div class="card elfcard" id="elfCard" hidden>
+      <div class="row"><h3>&#x1F9DD; Catch the Wall Elf</h3><span class="tag" id="elfTag">Hiding</span></div>
+      <p class="note" id="elfText"></p>
     </div>
 
     <div class="card" aria-label="Wall progress">
@@ -844,7 +850,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   }
   var XMAS = xmasSeason();
   if (XMAS) COLORS = COLORS.concat([{ n: 'Christmas red', c: '#c62f3b', x: 1 }, { n: 'Holly green', c: '#2e7d4f', x: 1 }, { n: 'Snow white', c: '#eef1f4', x: 1 }, { n: 'Gingerbread', c: '#a0623a', x: 1 }]);
-  var FIN_NAMES = { diamond: 'Diamond', ruby: 'Ruby', emerald: 'Emerald', gold: 'Gold leaf', glaze: 'Glazed', carved: 'Carved', snow: 'Snow-capped', candy: 'Candy cane', lights: 'Fairy lights', flag: 'Flag' };
+  var FIN_NAMES = { diamond: 'Diamond', ruby: 'Ruby', emerald: 'Emerald', elf: 'Elf', gold: 'Gold leaf', glaze: 'Glazed', carved: 'Carved', snow: 'Snow-capped', candy: 'Candy cane', lights: 'Fairy lights', flag: 'Flag' };
   var CORAL = '#ff9a62';
   var reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var COLS = 13, BW = 80, BH = 40, SHOW = 1000; // the flat wall loads the newest 1,000 bricks and scrolls
@@ -854,9 +860,9 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   var FINISHES = [{ id: 'plain', n: 'Plain', p: 0 }, { id: 'gold', n: 'Gold leaf', p: 19 }, { id: 'glaze', n: 'Glazed', p: 19 }, { id: 'carved', n: 'Carved pattern', p: 19 }];
   FINISHES = FINISHES.concat([{ id: 'flag', n: 'Your country\u2019s flag', p: 19 }]);
   if (XMAS) FINISHES = FINISHES.concat([{ id: 'snow', n: 'Snow-capped \u2744', p: 19 }, { id: 'candy', n: 'Candy cane \ud83c\udf6c', p: 19 }, { id: 'lights', n: 'Fairy lights \u2728', p: 19 }]);
-  FINISHES = FINISHES.concat([{ id: 'ruby', n: 'Ruby \u2764\ufe0f', p: 0, legend: true }, { id: 'emerald', n: 'Emerald \ud83d\udc9a', p: 0, legend: true }, { id: 'diamond', n: 'Diamond \ud83d\udc8e', p: 0, legend: true }]);
+  FINISHES = FINISHES.concat([{ id: 'ruby', n: 'Ruby \u2764\ufe0f', p: 0, legend: true }, { id: 'emerald', n: 'Emerald \ud83d\udc9a', p: 0, legend: true }, { id: 'diamond', n: 'Diamond \ud83d\udc8e', p: 0, legend: true }, { id: 'elf', n: 'Elf \ud83e\udddd', p: 0, legend: true }]);
   // gems can't be bought: Ruby at a 14-day streak, Emerald for every 5 friends who join, Diamond every 50 streak days
-  var GEMS = { diamond: { icon: '\ud83d\udc8e', word: 'legendary', how: 'with a 50-day streak', short: 'Legendary \u00b7 50-day streak' }, ruby: { icon: '\u2764\ufe0f', word: 'rare', how: 'with a 14-day streak', short: 'Rare \u00b7 14-day streak' }, emerald: { icon: '\ud83d\udc9a', word: 'rare', how: 'by bringing 5 friends', short: 'Rare \u00b7 invite 5 friends' } };
+  var GEMS = { diamond: { icon: '\ud83d\udc8e', word: 'legendary', how: 'with a 50-day streak', short: 'Legendary \u00b7 50-day streak' }, ruby: { icon: '\u2764\ufe0f', word: 'rare', how: 'with a 14-day streak', short: 'Rare \u00b7 14-day streak' }, emerald: { icon: '\ud83d\udc9a', word: 'rare', how: 'by bringing 5 friends', short: 'Rare \u00b7 invite 5 friends' }, elf: { icon: '\ud83e\udddd', word: 'legendary', how: 'by catching the Wall Elf on the wall', short: 'Legendary \u00b7 catch the elf' } };
   var PRICE_INS = 0, PRICE_PHOTO = 19;
 
   function $(id) { return document.getElementById(id); }
@@ -893,7 +899,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     var missed = daysSince(profile.last_brick_date) - 1;
     return missed >= 1 && missed <= 3 && (profile.freezes || 0) >= missed && profile.current_streak > 0 ? missed : 0;
   }
-  var REWARD = { glaze: 'credit_glaze', gold: 'credit_gold', carved: 'credit_carved', diamond: 'credit_diamond', ruby: 'credit_ruby', emerald: 'credit_emerald' };
+  var REWARD = { glaze: 'credit_glaze', gold: 'credit_gold', carved: 'credit_carved', diamond: 'credit_diamond', ruby: 'credit_ruby', emerald: 'credit_emerald', elf: 'credit_elf' };
   function creditFor(fid) { return profile && REWARD[fid] ? (profile[REWARD[fid]] || 0) : 0; }
   function supporterActive() { return !!(profile && profile.supporter_until && new Date(profile.supporter_until) > new Date()); }
   function rewardFinish() { return sel.f !== 'plain' && (creditFor(sel.f) > 0 || (!GEMS[sel.f] && supporterActive())); }
@@ -915,7 +921,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     if (!r.error) bricks = (r.data || []).reverse();
     var s = await sb.from('wall_stats').select('total_bricks').eq('id', 1).single();
     if (!s.error && s.data) wallTotal = Number(s.data.total_bricks) || 0;
-    drawWall(); stats(); loadTowers();
+    drawWall(); stats(); loadTowers(); loadElf();
   }
   async function loadProfile() {
     if (!user) { profile = null; $('adminPanel').hidden = true; $('ownerPanel').hidden = true; render(); return; }
@@ -1033,7 +1039,8 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   var GEM_PAL = {
     diamond: { g: ['#f2fdff', '#a9e8ff', '#62c6f2', '#d4f5ff'], dk: '10,60,110', md: '120,200,240', lo: '40,120,190', txt: 'rgba(10,50,90,.75)' },
     ruby: { g: ['#ffe4ea', '#ff6f8c', '#c4123d', '#ffc4d2'], dk: '90,0,25', md: '255,120,150', lo: '150,10,45', txt: 'rgba(90,0,25,.8)' },
-    emerald: { g: ['#e4fff1', '#5fe3a4', '#0e9a57', '#c8ffe2'], dk: '0,60,30', md: '120,240,180', lo: '10,120,70', txt: 'rgba(0,60,30,.8)' } };
+    emerald: { g: ['#e4fff1', '#5fe3a4', '#0e9a57', '#c8ffe2'], dk: '0,60,30', md: '120,240,180', lo: '10,120,70', txt: 'rgba(0,60,30,.8)' },
+    elf: { g: ['#e9fff0', '#46c96b', '#1c8a44', '#bff2cf'], dk: '5,55,25', md: '255,150,150', lo: '10,110,50', txt: 'rgba(5,55,25,.8)' } };
   function paintDiamond(ctx, x, y, w, h, t, kind) {
     t = t || 0; var P = GEM_PAL[kind] || GEM_PAL.diamond;
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
@@ -1072,6 +1079,16 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     star(ctx, x + w * .18, y + h * .3, r, .5 + .5 * Math.sin(t * 3.1));
     star(ctx, x + w * .78, y + h * .22, r * .8, .5 + .5 * Math.sin(t * 2.3 + 2));
     star(ctx, x + w * .62, y + h * .74, r * .7, .5 + .5 * Math.sin(t * 2.7 + 4));
+    if (kind === 'elf') elfHat(ctx, x + w * .8, y + h * .86, h * .55, Math.sin(t * 2) * .1);   // kept inside the brick (the 3D wall packs bricks side by side)
+  }
+  // a little elf hat (used on the Elf brick and on the Wall Elf himself): bx, by = middle of the brim
+  function elfHat(ctx, bx, by, s, sway) {
+    ctx.save(); ctx.translate(bx, by); ctx.rotate(sway || 0);
+    ctx.fillStyle = '#d42f3d'; ctx.beginPath(); ctx.moveTo(-s * .5, 0); ctx.quadraticCurveTo(-s * .25, -s * .9, s * .45, -s * 1.15); ctx.quadraticCurveTo(s * .05, -s * .6, s * .5, 0); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.moveTo(-s * .3, -s * .1); ctx.quadraticCurveTo(-s * .15, -s * .7, s * .3, -s * .98); ctx.quadraticCurveTo(-s * .05, -s * .55, -s * .1, -s * .1); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(0, 0, s * .58, s * .16, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(s * .47, -s * 1.15, s * .17, 0, 7); ctx.fill();
+    ctx.restore();
   }
   window.__dbPaintDiamond = paintDiamond; window.__dbGems = GEMS;
   function drawBrick(ctx, x, y, w, h, color, mine, finish, ins, photo, cc) {
@@ -1168,6 +1185,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
       hit.push({ x: p.x + 2, y: p.y + 2, w: BW - 4, h: BH - 4, b: b, mine: mine });
     });
     drawBanners(ctx, pos);
+    drawElf(ctx, elfPeek());
     { var f = pos(n); ctx.setLineDash([6, 5]); ctx.strokeStyle = CORAL; ctx.lineWidth = 2; ctx.strokeRect(f.x + 4, f.y + 4, BW - 8, BH - 8); ctx.setLineDash([]); }
     wallPos = pos;
     if (wallFirst && n) { wallFirst = false; focusNewest(false); }
@@ -1234,13 +1252,109 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
           drawBrick(ctx, q.x, q.y, q.w, q.h, q.b.color, q.mine, q.b.finish, q.b.message, null, null);
           if ((q.b.profiles || {}).longest_streak >= 365) { ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 3; ctx.strokeRect(q.x + 1.5, q.y + 1.5, q.w - 3, q.h - 3); }
         });
+        elfFrame(ctx);
       }
       if (GEMS[sel.f] && $('prev') && $('prev').offsetParent) drawPreview();
     }, 80);
   })();
+  /* ---- the Wall Elf: each day he hides behind one brick on the flat wall (the server picks it).
+     Most of the time only the tip of his hat shows; every few seconds he peeks out. The first builder to tap him wins a legendary Elf brick. ---- */
+  var elf = { state: 'off' }, elfBusy = false;
+  async function loadElf() {
+    var r = await sb.rpc('elf_today'), before = elf && elf.state + ':' + elf.brick;
+    elf = (!r.error && r.data && r.data.state) ? r.data : { state: 'off' };
+    renderElf();
+    if (before !== elf.state + ':' + elf.brick) drawWall();
+  }
+  setInterval(function () { if (!document.hidden) loadElf(); }, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) loadElf(); });
+  function renderElf() {
+    var c = $('elfCard'); if (!c) return;
+    c.hidden = !elf || elf.state === 'off';
+    if (c.hidden) return;
+    if (elf.state === 'hiding') {
+      $('elfTag').textContent = 'Hiding now';
+      $('elfText').textContent = 'An elf is hiding behind one of the bricks on the wall below. Look for the tip of his red hat. Every few seconds he peeks out. Tap him first to win a legendary Elf brick! One winner a day.';
+    } else {
+      var at = elf.at ? new Date(elf.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      $('elfTag').textContent = 'Caught';
+      $('elfText').textContent = elf.mine ? 'You caught him today' + (at ? ' at ' + at : '') + '! Your legendary Elf brick is waiting on the Place screen.' : 'Caught today by ' + (elf.name || 'a builder') + (at ? ' at ' + at : '') + '! He hides somewhere new tomorrow.';
+    }
+  }
+  function elfSpot() {
+    if (!elf || elf.state !== 'hiding') return null;
+    for (var i = 0; i < hit.length; i++) if (hit[i].b.id === elf.brick) return hit[i];
+    return null;
+  }
+  // how far he is peeking out: 0.2 = just the hat tip, 1 = head and hands over the top of the brick
+  function elfPeek() {
+    if (reduced) return 0.3;
+    var t = (Date.now() / 1000 + ((elf && elf.brick) || 0) % 7) % 7;
+    return t < 1.8 ? 0.2 + 0.8 * Math.sin(Math.PI * t / 1.8) : 0.2;
+  }
+  function elfSize(q) { return q.h * 0.36; }
+  function drawElf(ctx, p) {
+    var q = elfSpot(); if (!q) return;
+    var r = elfSize(q), cx = q.x + q.w * (0.3 + 0.4 * ((elf.brick * 37) % 10) / 10), yT = q.y;
+    var brimY = yT - p * r * 3.4 + r * 1.65, hy = brimY + r * 0.75, sway = Math.sin(Date.now() / 300) * 0.08 * p;
+    ctx.save(); ctx.beginPath(); ctx.rect(q.x - r * 2, yT - r * 5, q.w + r * 4, r * 5); ctx.clip();   // he is behind the brick: only what is above its top edge shows
+    ctx.fillStyle = '#f2c49b';
+    ctx.beginPath(); ctx.moveTo(cx - r * .9, hy - r * .15); ctx.lineTo(cx - r * 1.55, hy - r * .55); ctx.lineTo(cx - r * .8, hy + r * .3); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx + r * .9, hy - r * .15); ctx.lineTo(cx + r * 1.55, hy - r * .55); ctx.lineTo(cx + r * .8, hy + r * .3); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, hy, r, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(230,90,90,.35)'; ctx.beginPath(); ctx.arc(cx - r * .5, hy + r * .3, r * .2, 0, 7); ctx.arc(cx + r * .5, hy + r * .3, r * .2, 0, 7); ctx.fill();
+    ctx.fillStyle = '#2a1a12'; ctx.beginPath(); ctx.arc(cx - r * .33, hy - r * .05, r * .13, 0, 7); ctx.arc(cx + r * .33, hy - r * .05, r * .13, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(cx - r * .29, hy - r * .1, r * .045, 0, 7); ctx.arc(cx + r * .37, hy - r * .1, r * .045, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#7a3b22'; ctx.lineWidth = Math.max(1, r * .1); ctx.beginPath(); ctx.arc(cx, hy + r * .3, r * .3, .2, Math.PI - .2); ctx.stroke();
+    elfHat(ctx, cx, brimY, r * 1.25, sway);
+    ctx.restore();
+    if (p > .85) {   // little hands holding the top of the brick
+      [-1, 1].forEach(function (sd) {
+        var hx = cx + sd * r * 1.05;
+        ctx.fillStyle = '#2e9d4f'; ctx.fillRect(hx - r * .3, yT - r * .35, r * .6, r * .35);
+        ctx.fillStyle = '#f2c49b'; ctx.beginPath(); ctx.arc(hx, yT + r * .08, r * .32, 0, 7); ctx.fill();
+      });
+    }
+  }
+  function elfArea(q) { var r = elfSize(q), x = Math.floor(q.x - r * 2), y = Math.floor(q.y - r * 4); return { x: x, y: y, w: Math.ceil(q.x + q.w + r * 2) - x, h: Math.ceil(q.y + r * .6) - y }; }   // whole pixels, so no seams
+  // redraw just the bricks around the elf, then the elf (about 12 times a second, from the shine loop)
+  function elfFrame(ctx) {
+    var q = elfSpot(); if (!q) return;
+    var R = elfArea(q);
+    ctx.save(); ctx.beginPath(); ctx.rect(R.x, R.y, R.w, R.h); ctx.clip();
+    ctx.fillStyle = '#071820'; ctx.fillRect(R.x, R.y, R.w, R.h);
+    hit.forEach(function (o) {
+      if (o.x > R.x + R.w || o.x + o.w < R.x || o.y > R.y + R.h || o.y + o.h < R.y) return;
+      var pr = o.b.profiles || {};
+      drawBrick(ctx, o.x, o.y, o.w, o.h, o.b.color, o.mine, o.b.finish, o.b.message, photoSrc(o.b, o.mine), o.b.country || pr.country);
+      if (pr.longest_streak >= 365) { ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 3; ctx.strokeRect(o.x + 1.5, o.y + 1.5, o.w - 3, o.h - 3); }
+    });
+    if (wallPos) { var f = wallPos(bricks.length); ctx.setLineDash([6, 5]); ctx.strokeStyle = CORAL; ctx.lineWidth = 2; ctx.strokeRect(f.x + 4, f.y + 4, BW - 8, BH - 8); ctx.setLineDash([]); }
+    drawElf(ctx, elfPeek());
+    ctx.restore();
+  }
+  function elfHit(px, py) {
+    var q = elfSpot(); if (!q) return false;
+    var top = q.y - elfPeek() * elfSize(q) * 3.4 - 6;
+    return px >= q.x - 4 && px <= q.x + q.w + 4 && py >= top && py <= q.y + q.h;
+  }
+  async function catchElf() {
+    if (!user) { toast('🧝 You found the Wall Elf! Sign up or log in, then tap him again to catch him.'); return; }
+    if (elfBusy) return; elfBusy = true;
+    var r = await sb.rpc('catch_elf', { p_brick: elf.brick });
+    elfBusy = false;
+    if (r.error) { toast(friendly(r.error.message)); loadElf(); return; }
+    var d = r.data || {};
+    confetti();
+    if (d.test) { toast('🧝 Owner test: you found him! Builders win the real Elf brick, so he stays hidden for them.'); return; }
+    toast('🧝 You caught the Wall Elf! Your legendary Elf brick is waiting on the Place screen.');
+    await loadProfile(); loadElf();
+  }
+
   $('wall').addEventListener('click', function (e) {
     if (dragged) { dragged = false; return; }
     var cv = e.currentTarget, r = cv.getBoundingClientRect(), px = (e.clientX - r.left) * (LW / r.width), py = (e.clientY - r.top) * (LH / r.height);
+    if (elfHit(px, py)) { $('tip').hidden = true; catchElf(); return; }
     var h = null; for (var i = 0; i < hit.length; i++) { var q = hit[i]; if (px >= q.x && px <= q.x + q.w && py >= q.y && py <= q.y + q.h) { h = q; break; } }
     var tip = $('tip'); if (!h) { tip.hidden = true; return; }
     tip.textContent = '';
@@ -1252,7 +1366,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     if (pr.supporter_until && new Date(pr.supporter_until) > new Date()) s.textContent += ' \u00b7 Supporter';
     if (bdg) s.textContent += ' \u00b7 ' + bdg;
     if (h.b.gift) s.textContent += ' · 🎁 gift brick';
-    if (GEMS[h.b.finish]) s.textContent += ' \u00b7 ' + GEMS[h.b.finish].icon + ' ' + (h.b.finish === 'diamond' ? 'Legendary Diamond' : 'Rare ' + FIN_NAMES[h.b.finish]);
+    if (GEMS[h.b.finish]) s.textContent += ' \u00b7 ' + GEMS[h.b.finish].icon + ' ' + (GEMS[h.b.finish].word === 'legendary' ? 'Legendary ' : 'Rare ') + FIN_NAMES[h.b.finish];
     var msb = milestoneOf(h.b.id); if (msb) s.textContent += ' · 🏆 Brick #' + fmt(msb.n);
     var tcc = h.b.country || pr.country;
     if (validCC(tcc)) { s.insertAdjacentHTML('afterbegin', flagTag(tcc)); s.title = countryName(tcc); }
@@ -1336,7 +1450,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     else if (locked) btn.textContent = GEMS[sel.f].icon + ' Earn the ' + FIN_NAMES[sel.f] + ' ' + GEMS[sel.f].how;
     else if (cost && !PAYMENTS_ON) btn.textContent = 'Paid extras coming soon';
     else if (cost) btn.textContent = upgrade ? 'Pay R' + cost + (biz ? ' to upgrade your latest brick' : ' to upgrade today\'s brick') : 'Pay R' + cost + ' and place brick';
-    else if (rw && GEMS[sel.f]) btn.textContent = GEMS[sel.f].icon + (upgrade ? ' Make today\'s brick ' + (sel.f === 'emerald' ? 'an ' : 'a ') + FIN_NAMES[sel.f] : ' Place your ' + FIN_NAMES[sel.f] + ' brick');
+    else if (rw && GEMS[sel.f]) btn.textContent = GEMS[sel.f].icon + (upgrade ? ' Make today\'s brick ' + (sel.f === 'emerald' || sel.f === 'elf' ? 'an ' : 'a ') + FIN_NAMES[sel.f] : ' Place your ' + FIN_NAMES[sel.f] + ' brick');
     else if (rw) btn.textContent = supporterActive() ? (upgrade ? 'Add your supporter finish to today\'s brick' : 'Place brick with your supporter finish') : (upgrade ? 'Use your free reward on today\'s brick' : 'Place brick with your free reward');
     else if (done) btn.textContent = 'Come back tomorrow';
     else btn.textContent = !user ? 'Place my brick' : biz ? 'Place brick ' + (todayCount + 1) + ' of 10' : 'Place today\'s brick';
@@ -1369,6 +1483,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     if (profile.credit_ruby) have.push(profile.credit_ruby + ' rare Ruby');
     if (profile.credit_emerald) have.push(profile.credit_emerald + ' rare Emerald');
     if (profile.credit_diamond) have.push(profile.credit_diamond + ' legendary Diamond');
+    if (profile.credit_elf) have.push(profile.credit_elf + ' legendary Elf');
     var st = liveStreak(), next = STREAKS.filter(function (m) { return m[0] > st; })[0];
     $('rewardsText').textContent = (have.length ? 'Ready to use on the Place screen: ' + have.join(', ') + '. ' : '') +
       (next ? 'Next: ' + next[2] + ' at a ' + next[0] + '-day streak (' + (next[0] - st) + ' to go).' : 'You have reached every streak reward. Legend.') +
