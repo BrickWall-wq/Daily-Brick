@@ -1295,9 +1295,12 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   function elfSize(q) { return q.h * 0.36; }
   function drawElf(ctx, p) {
     var q = elfSpot(); if (!q) return;
-    var r = elfSize(q), cx = q.x + q.w * (0.3 + 0.4 * ((elf.brick * 37) % 10) / 10), yT = q.y;
+    elfFigure(ctx, q.x + q.w * (0.3 + 0.4 * ((elf.brick * 37) % 10) / 10), q.y, elfSize(q), p, q.x, q.w);
+  }
+  // the elf behind a brick whose top edge is at yT (only what is above that edge shows); bx, bw = that brick's left side and width
+  function elfFigure(ctx, cx, yT, r, p, bx, bw) {
     var brimY = yT - p * r * 3.4 + r * 1.65, hy = brimY + r * 0.75, sway = Math.sin(Date.now() / 300) * 0.08 * p;
-    ctx.save(); ctx.beginPath(); ctx.rect(q.x - r * 2, yT - r * 5, q.w + r * 4, r * 5); ctx.clip();   // he is behind the brick: only what is above its top edge shows
+    ctx.save(); ctx.beginPath(); ctx.rect(bx - r * 2, yT - r * 5, bw + r * 4, r * 5); ctx.clip();   // he is behind the brick: only what is above its top edge shows
     ctx.fillStyle = '#f2c49b';
     ctx.beginPath(); ctx.moveTo(cx - r * .9, hy - r * .15); ctx.lineTo(cx - r * 1.55, hy - r * .55); ctx.lineTo(cx - r * .8, hy + r * .3); ctx.fill();
     ctx.beginPath(); ctx.moveTo(cx + r * .9, hy - r * .15); ctx.lineTo(cx + r * 1.55, hy - r * .55); ctx.lineTo(cx + r * .8, hy + r * .3); ctx.fill();
@@ -2730,6 +2733,11 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     } else if (kind === 'xmas') {
       [['snow', '#c62f3b'], ['candy', '#c62f3b'], ['lights', '#2e7d4f']].forEach(function (f, i) { drawBrick(g, 40 + i * 195, 90 + (i % 2) * 30, 170, 80, f[1], false, f[0], '', null); });
       g.fillStyle = 'rgba(240,246,252,.8)'; for (var k = 0; k < 40; k++) { g.beginPath(); g.arc((k * 97) % 640, (k * 53) % 300, 2 + k % 3, 0, 7); g.fill(); }
+    } else if (kind === 'elf') {
+      [['#d9714e', 20], ['#5fa3b0', 175], ['#d4a76a', 330]].forEach(function (b, i) { drawBrick(g, b[1], 150 + (i === 1 ? 0 : 20), 145, 66, b[0], false, 'plain', '', null); });
+      elfFigure(g, 247, 150, 34, 1, 175, 145);
+      drawBrick(g, 495, 110, 125, 58, '#46c96b', false, 'elf', '', null);
+      g.fillStyle = '#ffd36b'; g.font = '700 22px Figtree, sans-serif'; g.textAlign = 'center'; g.fillText('Elf brick', 557, 200);
     } else if (kind === 'race') {
       var d = raceData, left = Math.max(0, d.next - d.total), prev = prevMilestone(d.next);
       g.fillStyle = '#ff9a62'; g.font = '800 92px Cinzel, Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('#' + fmt(d.next), 320, 110);
@@ -2755,6 +2763,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     if (a.type === 'gift') { show('place'); openGift(); }
     else if (a.type === 'link') { if (/^https:\/\//i.test(a.link || '')) window.open(a.link, '_blank', 'noopener,noreferrer'); }
     else if (a.type === 'place') show(user ? 'place' : 'me');
+    else if (a.type === 'elf') { show('wall'); setTimeout(function () { var c = $('elfCard'); if (c && !c.hidden) c.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }); }, 120); }
     else if (a.type === 'join') { if (a.ref) lsSet('db_ref', a.ref); show(user ? 'place' : 'me'); }
     else show(a.type);
   }
@@ -2787,9 +2796,12 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
       return;
     }
     if (!raceData) await loadRace();
+    if (!elf || elf.state === 'off') { try { await loadElf(); } catch (e) {} }
     var c = [], soon = xmasStartDays();
     if (xmasSeason()) c.push({ id: 'xmas-here-' + new Date().getUTCFullYear(), art: 'xmas', title: 'Christmas bricks are here!', body: 'Free Christmas colours for everyone, plus snow-capped, candy cane and fairy-light bricks. Until 6 January.', go: 'Place a Christmas brick', action: { type: 'place' } });
     else if (soon > 0 && soon <= 10) c.push({ id: 'xmas-soon-' + new Date().getUTCFullYear(), art: 'xmas', title: 'Christmas bricks are coming', body: 'In ' + soon + (soon === 1 ? ' day' : ' days') + ': free festive colours, plus snow-capped, candy cane and fairy-light bricks. Keep your streak going until then!', go: 'Place today’s brick', action: { type: 'place' } });
+    if (new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10) >= '2026-12-03' && elf && elf.state !== 'off')
+      c.unshift({ id: 'wall-elf-launch', art: 'elf', title: 'An elf is hiding on the wall!', body: 'Every day the Wall Elf hides behind a different brick. Spot the tip of his red hat and tap him first to win a legendary Elf brick. One winner a day!', go: 'Find the elf', action: { type: 'elf' } });
     if (raceData && raceData.next) c.push({ id: 'race-' + raceData.next, art: 'race', title: 'Race to brick #' + fmt(raceData.next), body: 'Only ' + fmt(Math.max(0, raceData.next - raceData.total)) + ' bricks to go! Whoever places brick #' + fmt(raceData.next) + ' wins a free Gold brick and a month of Supporter.', go: 'Place my brick', action: { type: 'place' } });
     if (PAYMENTS_ON) c.push({ id: 'gift-launch', art: 'gift', artData: { to_name: 'FOR YOU', color: '#5fa3b0' }, title: 'New: Gift a brick', body: 'Place a brick for someone special with their name on it, and send them the link. Perfect for birthdays and thank-yous. R19.', go: 'Gift a brick', action: { type: 'gift' } });
     c = c.filter(function (o) { return Number(lsGet('db_pop_' + o.id) || 0) < 3; });

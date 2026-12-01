@@ -31,7 +31,7 @@ def spelled(word, letters):
         if k < len(word) and ch.upper() == word[k]: k += 1
     return k
 # special days the owner asked for: date -> theme (beats everything except a milestone)
-FEATURE = {'2026-12-02': 'photo'}
+FEATURE = {'2026-12-02': 'photo', '2026-12-03': 'elf'}
 if s.get('funny'): theme = 'funny'                 # once, when a big milestone is reached
 elif FEATURE.get(DT.isoformat()): theme = FEATURE[DT.isoformat()]
 elif WD == 0: theme = 'challenge'                  # Monday: announce the secret word
@@ -92,6 +92,12 @@ elif theme == 'photo':
              ("Your pet, your family, your holiday, anything you love.", ('photowall',)),
              ("It stays up on the wall for everyone to see.", ('photobrick', 1)),
              ("Put your picture on the wall today!", ('cta', 'ADD YOUR', 'PHOTO!'))]
+elif theme == 'elf':
+    LINES = [("There's an elf hiding on our wall!", ('headline', 'AN ELF IS', 'HIDING!')),
+             ("Every day, he hides behind a different brick.", ('elfwall', .2)),
+             ("Spot the tip of his red hat, and tap him before anyone else.", ('elfwall', 1)),
+             ("The first one to catch him wins a legendary Elf brick!", ('elfbrick',)),
+             ("Can you find him today?", ('cta', 'CAN YOU', 'FIND HIM?'))]
 elif theme == 'streak':
     LINES = [(f"Our best builder has a {s['best_streak']}-day streak!", ('streak', s['best_streak'])),
              ("One brick a day, every day, and the rewards keep coming.", ('rewards',)),
@@ -259,6 +265,27 @@ def photo_brick(i, w, h, col):
         b.paste(pic, (pad + m, pad + m), mask); _pbc[k] = b
     return _pbc[k]
 PCOL = [CORAL, MINT, GOLD, (95, 163, 176)]
+def elf_hat(d, bx, by, s):
+    d.polygon([(bx - s * .5, by), (bx - s * .2, by - s * .75), (bx + s * .45, by - s * 1.15), (bx + s * .15, by - s * .55), (bx + s * .5, by)], fill=(212, 47, 61))
+    d.ellipse([bx - s * .58, by - s * .16, bx + s * .58, by + s * .16], fill=(255, 255, 255))
+    d.ellipse([bx + s * .3, by - s * 1.32, bx + s * .64, by - s * .98], fill=(255, 255, 255))
+def elf_figure(img, cx, yT, r, p):
+    # the Wall Elf peeking over the top edge (yT) of a brick: only what is above yT shows; p = 0.2 hat tip .. 1 head and hands
+    lay = Image.new('RGBA', (int(r * 8), int(r * 6))); d = ImageDraw.Draw(lay); ox, oy = r * 4, r * 6   # (ox, oy) = (cx, yT) on the layer
+    brim = oy - p * r * 3.4 + r * 1.65; hy = brim + r * .75; skin = (242, 196, 155)
+    for sd in (-1, 1): d.polygon([(ox + sd * r * .9, hy - r * .15), (ox + sd * r * 1.55, hy - r * .55), (ox + sd * r * .8, hy + r * .3)], fill=skin)
+    d.ellipse([ox - r, hy - r, ox + r, hy + r], fill=skin)
+    for sd in (-1, 1):
+        d.ellipse([ox + sd * r * .5 - r * .2, hy + r * .1, ox + sd * r * .5 + r * .2, hy + r * .5], fill=(236, 160, 150))
+        d.ellipse([ox + sd * r * .33 - r * .13, hy - r * .18, ox + sd * r * .33 + r * .13, hy + r * .08], fill=(42, 26, 18))
+    d.arc([ox - r * .3, hy, ox + r * .3, hy + r * .6], 15, 165, fill=(122, 59, 34), width=max(2, int(r * .1)))
+    elf_hat(d, ox, brim, r * 1.25)
+    img.alpha_composite(lay, (int(cx - ox), int(yT - oy)))
+    if p > .85:
+        dd = ImageDraw.Draw(img)
+        for sd in (-1, 1):
+            hx = cx + sd * r * 1.05
+            dd.rectangle([hx - r * .3, yT - r * .35, hx + r * .3, yT], fill=(46, 157, 79)); dd.ellipse([hx - r * .32, yT - r * .24, hx + r * .32, yT + r * .4], fill=skin)
 def scene(img, spec, t, t0, lt, version):
     kind = spec[0]
     if kind == 'photobrick':
@@ -268,6 +295,27 @@ def scene(img, spec, t, t0, lt, version):
         if i == 1 and lt > 1.0: put(img, pill('on the wall for everyone', 54, INK, MINT, 50, 116), W / 2, 620, ease_out_back((lt - 1.0) / .3))
         d = ImageDraw.Draw(img, 'RGBA')
         for j in range(8): a = t * 2 + j; sparkle(d, W / 2 + 400 * math.cos(a), 380 + 180 * math.sin(a * 1.3), 16, (255, 240, 170, 200))
+        return
+    if kind == 'elfwall':
+        # a little wall; on the first line he shows just his hat tip, then he pops up
+        p = .3 if spec[1] < 1 else .2 + .8 * clamp((lt - .3) / .35)
+        bw, bh = 196, 86; cols = [CORAL, MINT, GOLD, (95, 163, 176), (106, 143, 90), (207, 133, 133)]
+        for row in range(3):
+            for c in range(5):
+                x = W / 2 + (c - 2) * (bw + 10) + (bw / 2 if row % 2 else 0); y = 600 - row * (bh + 10)
+                b = brick_sprite(bw, bh, cols[(row * 5 + c) % 6], 'plain', seed=row * 5 + c); put(img, b, x, y, 1, clamp(lt / .2) if spec[1] < 1 else 1)
+                if row == 2 and c == 3:
+                    elf_figure(img, x - bw * .1, y - bh / 2, 64, p)
+        if spec[1] < 1 and lt > .8:
+            d = ImageDraw.Draw(img); x = W / 2 + 1 * (bw + 10) - bw * .1; y = 600 - 2 * (bh + 10) - bh / 2 - 30; k = .5 + .5 * math.sin(t * 8)
+            d.ellipse([x - 70 - 8 * k, y - 70 - 8 * k, x + 70 + 8 * k, y + 70 + 8 * k], outline=(255, 255, 255), width=6)
+        return
+    if kind == 'elfbrick':
+        b = brick_sprite(600, 260, (70, 201, 107), 'plain', seed=31).copy(); elf_hat(ImageDraw.Draw(b), b.width * .8, b.height * .78, 150)
+        put(img, b, W / 2, 380, ease_out_back(lt / .3))
+        if lt > .9: put(img, pill('LEGENDARY Elf brick', 72, INK, GOLD, 64, 146), W / 2, 670, ease_out_back((lt - .9) / .3))
+        d = ImageDraw.Draw(img, 'RGBA')
+        for j in range(10): a = t * 2 + j; sparkle(d, W / 2 + 400 * math.cos(a), 380 + 180 * math.sin(a * 1.3), 18, (255, 240, 170, 210))
         return
     if kind == 'photowall':
         for j, (x, y, rot) in enumerate(((W / 2 - 250, 310, 6), (W / 2 + 250, 320, -5), (W / 2 - 230, 550, -4), (W / 2 + 240, 560, 5))):
@@ -468,16 +516,17 @@ HOOK = {'funny': f"😂 We hit {s.get('milestone', 500)} bricks! Here are the 10
         'wall': f"🧱 Wall update: {total:,} bricks from {s['users']} builders, and {s['today']} went up today alone!",
         'invite': "🎁 Invite a friend to Daily Brick and you BOTH get a free Gold brick (up to 20 friends)!",
         'streak': f"🔥 Our best builder is on a {s['best_streak']}-day streak! 7 days = a Glazed brick, 30 days = a Gold one.",
+        'elf': "🧝 An elf is hiding on the Daily Brick wall! Every day he hides behind a different brick. Spot his red hat and tap him first to win a legendary Elf brick. One winner a day!",
         'photo': "📸 Did you know your brick can carry a picture? Add a photo of your pet, family or favourite place to today's brick for just R19, and it stays on the wall for everyone to see!",
         'towers': "🏰 Own a business? Every 70 bricks a new tower goes up, and your logo can be on it for R99 / 30 days."}[theme]
-CTA = {'funny': 'What will you write?', 'challenge': 'Grab a letter!', 'challenge_result': 'Keep building!', 'timelapse': 'Add yours next week!', 'race': 'Will it be you?', 'wall': 'Your free brick for today is waiting.', 'invite': 'Start sharing today!', 'streak': 'Start your streak today, it\'s free!', 'towers': 'Claim your tower before someone else does!', 'photo': 'Put your picture on the wall today!'}[theme]
+CTA = {'funny': 'What will you write?', 'challenge': 'Grab a letter!', 'challenge_result': 'Keep building!', 'timelapse': 'Add yours next week!', 'race': 'Will it be you?', 'wall': 'Your free brick for today is waiting.', 'invite': 'Start sharing today!', 'streak': 'Start your streak today, it\'s free!', 'towers': 'Claim your tower before someone else does!', 'photo': 'Put your picture on the wall today!', 'elf': 'Can you find him today?'}[theme]
 TAGS = '#DailyBrick #SouthAfrica #Mzansi'
 caps = {
  'facebook': f"{HOOK}\n{CTA} 👉 https://{SITE}/?src=fb\n{TAGS}",
  'instagram': f"{HOOK}\n{CTA} 👆 Link in bio\n#DailyBrick #OneBrickADay #SouthAfrica #Mzansi #reels",
  'tiktok': f"{HOOK.split('!')[0]}! 🧱 Scan the QR at the end (free) #DailyBrick #fyp #SouthAfrica #Mzansi #foryou",
  'whatsapp': f"{HOOK} {CTA} It takes 30 seconds 👉 https://{SITE}/?src=wa",
- 'youtube_title': {'funny': "😂 The Funniest Words In Our First 500 Bricks #DailyBrick #Shorts", 'challenge': f"🧩 Can We Spell {WEEK_WORD} With Bricks? #DailyBrick #Shorts", 'challenge_result': f"🧩 Did The Wall Spell {WEEK_WORD}? #DailyBrick #Shorts", 'timelapse': "⏩ One Week Of Building In 15 Seconds #DailyBrick #Shorts", 'race': f"🚨 Brick #{nxt} Is Almost Here! #DailyBrick #Shorts", 'wall': "🧱 Daily Brick Wall Update #DailyBrick #Shorts", 'invite': "🎁 Free Gold Brick For You AND A Friend #DailyBrick #Shorts", 'streak': f"🔥 A {s['best_streak']}-Day Streak! #DailyBrick #Shorts", 'towers': "🏰 Put Your Logo On The Wall #DailyBrick #Shorts", 'photo': "📸 Put Your Photo On A Brick! #DailyBrick #Shorts"}[theme][:100],
+ 'youtube_title': {'funny': "😂 The Funniest Words In Our First 500 Bricks #DailyBrick #Shorts", 'challenge': f"🧩 Can We Spell {WEEK_WORD} With Bricks? #DailyBrick #Shorts", 'challenge_result': f"🧩 Did The Wall Spell {WEEK_WORD}? #DailyBrick #Shorts", 'timelapse': "⏩ One Week Of Building In 15 Seconds #DailyBrick #Shorts", 'race': f"🚨 Brick #{nxt} Is Almost Here! #DailyBrick #Shorts", 'wall': "🧱 Daily Brick Wall Update #DailyBrick #Shorts", 'invite': "🎁 Free Gold Brick For You AND A Friend #DailyBrick #Shorts", 'streak': f"🔥 A {s['best_streak']}-Day Streak! #DailyBrick #Shorts", 'towers': "🏰 Put Your Logo On The Wall #DailyBrick #Shorts", 'photo': "📸 Put Your Photo On A Brick! #DailyBrick #Shorts", 'elf': "🧝 Can You Find The Elf Hiding On Our Wall? #DailyBrick #Shorts"}[theme][:100],
  'youtube_description': f"{HOOK} {CTA} https://{SITE}/?src=yt\n🔔 Subscribe for the daily wall update!\n{TAGS}",
 }
 json.dump({'theme': theme, 'captions': caps, 'main': f'DailyBrick_{date}.mp4', 'tiktok': f'DailyBrick_{date}_TikTok.mp4', 'youtube': f'DailyBrick_{date}_YouTube.mp4'}, open(os.path.join(OUT, 'result.json'), 'w'), ensure_ascii=False, indent=1)
