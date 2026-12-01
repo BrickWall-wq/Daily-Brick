@@ -240,7 +240,7 @@
     L.bricks.forEach(function (s, i) {
       var j = ((s.b.id * 9301 + 49297) % 233280) / 233280;
       dummy.position.set(s.x, s.y, 0); dummy.rotation.set(0, (j - .5) * 0.014, 0); dummy.updateMatrix(); bricks.setMatrixAt(i, dummy.matrix);
-      col.set(s.b.finish === 'gold' ? '#d9a93b' : s.b.finish === 'diamond' ? '#bfeeff' : s.b.finish === 'ruby' ? '#e0365a' : s.b.finish === 'emerald' ? '#27b873' : (s.b.color || '#c9a27e')).multiplyScalar(0.9 + j * 0.18); bricks.setColorAt(i, col); tints[i] = '#' + col.getHexString();
+      col.set(s.b.finish === 'gold' ? '#d9a93b' : s.b.finish === 'elf' ? '#3fbf62' : s.b.finish === 'diamond' ? '#bfeeff' : s.b.finish === 'ruby' ? '#e0365a' : s.b.finish === 'emerald' ? '#27b873' : (s.b.color || '#c9a27e')).multiplyScalar(0.9 + j * 0.18); bricks.setColorAt(i, col); tints[i] = '#' + col.getHexString();
       if (me && s.b.user_id === me) mine.push(i);
     });
     if (!L.bricks.length) bricks.count = 0;
@@ -405,7 +405,7 @@
     (function () {
       var withPhoto = [], withText = [];
       var FEST = { snow: 1, candy: 1, lights: 1, flag: 1 }, withDiamond = [];
-      var GEM = { diamond: 1, ruby: 1, emerald: 1 };
+      var GEM = { diamond: 1, ruby: 1, emerald: 1, elf: 1 };
       L.bricks.forEach(function (s, i) { if (GEM[s.b.finish]) withDiamond.push(i); else if (photoOf(s.b)) withPhoto.push(i); else if (s.b.message || FEST[s.b.finish]) withText.push(i); });
       var pick = withDiamond.slice(-Math.round(MAX_FACES / 4));
       pick = pick.concat(withPhoto.slice(-Math.round(MAX_FACES / 2)));
@@ -473,7 +473,7 @@
     /* legendary Diamond bricks: sparkles that twinkle on both faces */
     var sparkMats = [];
     (function () {
-      var list = L.bricks.filter(function (s) { return s.b.finish === 'diamond' || s.b.finish === 'ruby' || s.b.finish === 'emerald'; }).slice(-150);
+      var list = L.bricks.filter(function (s) { return s.b.finish === 'diamond' || s.b.finish === 'ruby' || s.b.finish === 'emerald' || s.b.finish === 'elf'; }).slice(-150);
       if (!list.length) return;
       var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d');
       var rg = g.createRadialGradient(32, 32, 0, 32, 32, 30); rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(.25, 'rgba(200,240,255,.6)'); rg.addColorStop(1, 'rgba(200,240,255,0)');
@@ -683,7 +683,7 @@
       if (!hit) { tip.hidden = true; return; }
       if (hit.object.userData.tower) { towerTip(hit.object.userData.tower, ''); return; }
       var s = L.bricks[hit.instanceId]; if (!s) return;
-      var ph = photoOf(s.b), p = data.profiles[s.b.user_id] || {}, fin = { diamond: '\ud83d\udc8e Legendary Diamond', ruby: '\u2764\ufe0f Rare Ruby', emerald: '\ud83d\udc9a Rare Emerald', gold: 'Gold leaf', glaze: 'Glazed', carved: 'Carved', snow: 'Snow-capped', candy: 'Candy cane', lights: 'Fairy lights', flag: 'Flag' }[s.b.finish];
+      var ph = photoOf(s.b), p = data.profiles[s.b.user_id] || {}, fin = { diamond: '\ud83d\udc8e Legendary Diamond', ruby: '\u2764\ufe0f Rare Ruby', emerald: '\ud83d\udc9a Rare Emerald', elf: '\ud83e\udddd Legendary Elf', gold: 'Gold leaf', glaze: 'Glazed', carved: 'Carved', snow: 'Snow-capped', candy: 'Candy cane', lights: 'Fairy lights', flag: 'Flag' }[s.b.finish];
       var tcc = s.b.country || p.country;
       showTip((/^[A-Z]{2}$/.test(tcc || '') && window.__dbFlagUrl ? '<img src="' + esc(window.__dbFlagUrl(tcc)) + '" alt="" width="20" height="15" style="vertical-align:-2px;margin-right:6px;border-radius:2px">' : '') + '<strong>' + (me && s.b.user_id === me ? 'Your brick' : esc(p.display_name || 'A builder')) + '</strong>' + (fin ? ' · ' + fin : '') + (s.b.message ? ' · “' + esc(s.b.message) + '”' : '') + ' · placed ' + esc(s.b.placed_on)
         + (ph ? (s.b.photo_status === 'pending' ? ' · photo waiting for approval' : '') + '<img src="' + esc(ph) + '" alt="Photo on this brick" style="display:block;width:100%;max-height:38vh;object-fit:cover;border-radius:8px;margin-top:8px">' : '')
