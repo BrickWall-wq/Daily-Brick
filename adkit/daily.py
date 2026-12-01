@@ -11,6 +11,9 @@ STATS, OUT, VOICE = json.load(open(sys.argv[1])), sys.argv[2], sys.argv[3]
 os.makedirs(OUT, exist_ok=True)
 NAVY = (9, 24, 38); MINT = (95, 214, 196); CORAL = (255, 122, 92); CREAM = (255, 246, 232); GOLD = (246, 196, 64); INK = (8, 22, 26); RED = (226, 40, 52); WA = (37, 211, 102)
 SITE = 'daily-brick.com'
+# Brix (the 3D presenter) is switched off for now at the owner's request; DB_BRIX=1 brings him back
+SHOW_BRIX = os.environ.get('DB_BRIX') == '1'
+DY = 0 if SHOW_BRIX else 330   # without Brix, the on-screen text sits lower, nearer the middle of the frame
 
 # ---------------- today's theme ----------------
 s = STATS; total, nxt = s['total'], s['next']; left = max(0, nxt - total)
@@ -45,7 +48,7 @@ if theme == 'race':
              ("Whoever places it wins a free Gold brick, and a month of Supporter.", ('prize', nxt)),
              ("Will it be you? Place yours now!", ('cta', 'WILL IT BE', 'YOU?'))]
 elif theme == 'wall':
-    LINES = [("Hey, it's Brix with your wall update!", ('headline', 'WALL', 'UPDATE')),
+    LINES = [("Hey, it's Brix with your wall update!" if SHOW_BRIX else "Here's your Daily Brick wall update!", ('headline', 'WALL', 'UPDATE')),
              (f"The wall now has {total} bricks, from {s['users']} builders.", ('counter', total, f"bricks from {s['users']} builders")),
              (f"Today alone, {s['today']} new bricks went up.", ('counter', s['today'], 'new bricks today!')) if s['today'] >= 10 else
              (f"Our best builder is on a {s['best_streak']}-day streak!", ('streak', s['best_streak'])),
@@ -156,7 +159,7 @@ async def film_brix(port):
             await pg.screenshot(path=os.path.join(BRIX, f'f{f:04d}.png'), omit_background=True)
         await br.close()
 TEST = os.environ.get('DB_TEST_FRAMES')   # e.g. '1,4,8': draw a few frames and stop (for checking a new theme)
-if not TEST: asyncio.run(film_brix(serve()))
+if not TEST and SHOW_BRIX: asyncio.run(film_brix(serve()))
 
 # ---------------- background footage ----------------
 CLIPS = []
@@ -362,13 +365,16 @@ def frame(t, version):
     k = max(0, line_at(t)); spec = LINES[k][1]; t0 = S[k]; lt = t - t0
     img = film(k, lt * FPS + 20, dark=.45 if spec[0] in ('prize', 'brick', 'pill', 'two', 'rewards') else .3, blur=10 if spec[0] in ('prize', 'two', 'rewards') else 0)
     shade(img, True); shade(img, False, 900, 200)
-    scene(img, spec, t, t0, lt, version)
+    if SHOW_BRIX: scene(img, spec, t, t0, lt, version)
+    else:
+        lay = Image.new('RGBA', (W, H)); scene(lay, spec, t, t0, lt, version); caption(lay, t)
+        img.alpha_composite(lay.crop((0, 0, W, H - DY)), (0, DY))
     if k > 0: flash(img, t, t0)
     p = os.path.join(BRIX, f'f{min(int(TOTAL * FPS), int(round(t * FPS))):04d}.png')
     if os.path.exists(p):
         hm = Image.open(p).convert('RGBA'); img.alpha_composite(hm, (int(W / 2 - hm.width / 2 - (60 if spec[0] == 'cta' else 0)), int(H - hm.height + 30)))
     put(img, LOGO.resize((180, 130)), 120, 110)
-    caption(img, t)
+    if SHOW_BRIX: caption(img, t)
     return img
 
 def render(version, path):
@@ -411,7 +417,7 @@ async def film_sub(port):
                               wave=(math.sin(t * 9) - 1) / 2, tilt=3 * math.sin(t * 1.3) + 2 * m * math.sin(t * 7), turn=0, nod=.03 * m, bob=.02 * math.sin(t * 2.1)))
             await pg.screenshot(path=os.path.join(BRIX_SUB, f'f{f:04d}.png'), omit_background=True)
         await br.close()
-asyncio.run(film_sub(serve()))
+if SHOW_BRIX: asyncio.run(film_sub(serve()))
 def sub_button(t):
     b = Image.new('RGBA', (620, 150)); d = ImageDraw.Draw(b)
     d.rounded_rectangle([0, 0, 619, 149], 75, fill=(204, 0, 0, 255))
@@ -419,18 +425,18 @@ def sub_button(t):
     return b
 def sub_frame(t):
     img = film(2, 40 + t * FPS, dark=.4); shade(img, True); shade(img, False, 900, 200)
-    put(img, LOGO.resize((240, 173)), W / 2, 170, ease_out_back(t / .3))
+    put(img, LOGO.resize((240, 173)), W / 2, 170 + DY, ease_out_back(t / .3))
     tapped = t > SUB_V + SUB_D * .6
     btn = sub_button(t)
     if tapped:   # after the tap: grey "SUBSCRIBED" with a bell
         btn = Image.new('RGBA', (620, 150)); d = ImageDraw.Draw(btn); d.rounded_rectangle([0, 0, 619, 149], 75, fill=(90, 90, 90, 255))
         sp = text_sprite('SUBSCRIBED', 70, (255, 255, 255), shadow=False); btn.alpha_composite(sp, (310 - sp.width // 2, 75 - sp.height // 2))
-    put(img, btn, W / 2, 400, ease_out_back((t - .2) / .3) * (1 + .04 * math.sin(t * 8) * (not tapped)))
-    slam(img, 'for the daily wall update', 60, CREAM, 540, t, .5)
+    put(img, btn, W / 2, 400 + DY, ease_out_back((t - .2) / .3) * (1 + .04 * math.sin(t * 8) * (not tapped)))
+    slam(img, 'for the daily wall update', 60, CREAM, 540 + DY, t, .5)
     # a finger taps the button
     tt = SUB_V + SUB_D * .6
     if t > tt - .5 and t < tt + .6:
-        k = clamp((t - (tt - .5)) / .5); fx, fy = W / 2 + 180, 400 + 260 * (1 - ease_out(k))
+        k = clamp((t - (tt - .5)) / .5); fx, fy = W / 2 + 180, 400 + DY + 260 * (1 - ease_out(k))
         d = ImageDraw.Draw(img); d.ellipse([fx - 34, fy - 34, fx + 34, fy + 34], fill=(255, 255, 255, 220))
         if t > tt: r = 40 + 200 * (t - tt) / .6; d.ellipse([fx - r, fy - r, fx + r, fy + r], outline=(255, 255, 255, int(255 * (1 - (t - tt) / .6))), width=8)
     p = os.path.join(BRIX_SUB, f'f{min(int(SUB_T * FPS), int(round(t * FPS))):04d}.png')
