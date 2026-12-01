@@ -77,6 +77,7 @@ revoke all on function public.elf_today() from public;
 revoke all on function public.catch_elf(bigint) from public;
 grant execute on function public.elf_today() to anon, authenticated;
 grant execute on function public.catch_elf(bigint) to authenticated;
+revoke execute on function public.catch_elf(bigint) from anon;   -- Supabase gives new functions to guests by default
 
 -- let the Elf brick be placed with use_reward (the same way as the other legendary bricks)
 do $$
