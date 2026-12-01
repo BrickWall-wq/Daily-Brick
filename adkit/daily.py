@@ -59,9 +59,10 @@ elif theme == 'invite':
 elif theme == 'funny':
     fw = s['funny'][:10]   # ordered from number 10 to number 1
     LINES = [(f"We just hit {s.get('milestone', 500)} bricks!", ('headline', f"{s.get('milestone', 500):,}", 'BRICKS!')),
-             ("Here are the funniest words people wrote on the wall.", ('countdown', fw[:5], 10)),
-             ("Numbers five to two.", ('countdown', fw[5:9], 5)),
-             ("And number one is...", ('reveal', fw[9])),
+             ("Here are the ten funniest words people wrote on the wall, from number ten down to number six.", ('countdown', fw[:5], 10)),
+             ("Getting funnier! Here are numbers five, four, three, and two.", ('countdown', fw[5:9], 5)),
+             ("And the funniest word on the whole wall, number one, is...", ('reveal', fw[9], 99)),
+             (f"{fw[9]}! A true classic.", ('reveal', fw[9], 0)),
              ("What will you write? Add your brick!", ('cta', 'WHAT WILL', 'YOU WRITE?'))]
 elif theme == 'challenge':
     LINES = [("It's challenge time on the wall!", ('headline', 'WEEKLY', 'CHALLENGE')),
@@ -329,14 +330,15 @@ def scene(img, spec, t, t0, lt, version):
         put(img, text_sprite(f'#{top - i}', 120, GOLD), W / 2, 200, ease_out_back(k / .3))
         put(img, brick_sprite(620, 220, [CORAL, MINT, (95, 163, 176), (106, 143, 90), (207, 133, 133)][i % 5], 'plain', seed=i, label=words[i], lsize=fit_lab(words[i])), W / 2, 420, ease_out_back(k / .25))
     elif kind == 'reveal':
-        if lt < .9:
+        at = spec[2] if len(spec) > 2 else .9
+        if lt < at:
             d = ImageDraw.Draw(img); put(img, text_sprite('#1', 160, GOLD), W / 2, 260, 1 + .05 * math.sin(t * 30))
         else:
             put(img, text_sprite('#1', 110, GOLD), W / 2, 170, 1)
-            put(img, brick_sprite(680, 240, GOLD, 'gold', seed=1, label=spec[1], lsize=fit_lab(spec[1], 100)), W / 2, 420, ease_out_back((lt - .9) / .3))
+            put(img, brick_sprite(680, 240, GOLD, 'gold', seed=1, label=spec[1], lsize=fit_lab(spec[1], 100)), W / 2, 420, ease_out_back((lt - at) / .3))
             dd = ImageDraw.Draw(img, 'RGBA')
             for i in range(10): a = t * 2 + i; sparkle(dd, W / 2 + 400 * math.cos(a), 420 + 170 * math.sin(a * 1.3), 18, (255, 240, 170, 210))
-        flash(img, t, t0 + .9, .15, .6)
+        flash(img, t, t0 + at, .15, .6)
     elif kind == 'timelapse':
         wk, start = spec[1], spec[2]; span = sum(durs[:2]) + .4
         prog = clamp((start * durs[0] + max(0, lt) + (0 if start == 0 else .4)) / span)
