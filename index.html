@@ -350,6 +350,9 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
 .wkchart .d { font-size: 10px; color: var(--muted); white-space: nowrap; }
 .srcrow { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .srcrow b { text-transform: capitalize; }
+.topinv { display: grid; gap: 6px; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+.topinv .srcrow b { text-transform: none; }
+.topinv .srcrow.me b { color: var(--coral); }
 @keyframes popin { from { transform: translateY(16px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .pop-card { animation: none; } }
 .mod { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
@@ -663,6 +666,13 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
           <button class="btn ghost" type="button" id="inviteMore" style="grid-column:1/-1">More ways to share</button>
           <button class="btn ghost" type="button" id="inviteCopy">Copy link</button>
         </div>
+        <div class="topinv" id="topInv" hidden>
+          <div class="row"><h3>&#127942; Top inviter this week</h3><span class="tag" id="topInvTag"></span></div>
+          <p class="note">Whoever brings the most friends who place their first brick this week (Monday to Sunday) wins a free Gold brick and a month of Supporter.</p>
+          <div id="topInvList"></div>
+          <p class="note" id="topInvMe"></p>
+          <p class="note" id="topInvLast" hidden></p>
+        </div>
       </div>
       <label class="label" for="nameEdit">Name on your bricks</label>
       <input type="text" id="nameEdit" maxlength="30" autocomplete="nickname">
@@ -695,7 +705,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
       <div class="rewards" id="srcBox">
         <div class="row"><h3>Where people come from</h3><span class="tag">30 days</span></div>
         <div id="srcList"><p class="note">Loading…</p></div>
-        <p class="note">Share links ending in ?src=fb, ?src=ig, ?src=tt or ?src=wa to see which platform works.</p>
+        <p class="note">New = first time on that phone. Back = a phone that has opened Daily Brick before (mostly your regular builders). Earlier = visits before 2 Dec, not split. Friend-link sign-ups count as Invite. Share links ending in ?src=fb, ?src=ig, ?src=tt, ?src=wa or ?src=yt to see which platform works.</p>
       </div>
       <button class="btn" type="button" id="makeReel">&#127916; Make today's reel</button>
       <div class="rewards" id="annBox">
@@ -1499,6 +1509,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     renderCountry();
     [['soIg', 'instagram'], ['soTt', 'tiktok'], ['soFb', 'facebook']].forEach(function (f) { if (document.activeElement !== $(f[0])) $(f[0]).value = profile[f[1]] ? (f[1] === 'facebook' ? '' : '@') + profile[f[1]] : ''; });
     $('inviteCount').textContent = (profile.referrals_joined || 0) + ' joined';
+    loadInviteBoard();
     var sa = supporterActive();
     $('supActive').hidden = !sa;
     if (sa) $('supActive').textContent = 'You\'re a supporter. Thank you!';
@@ -1633,7 +1644,9 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     var src = visitSource(), day = new Date().toISOString().slice(0, 10);
     try {
       if (!localStorage.getItem('db_src') || src !== 'direct') { if (!localStorage.getItem('db_src')) localStorage.setItem('db_src', src); }
-      if (localStorage.getItem('db_visit_day') !== day) { localStorage.setItem('db_visit_day', day); sb.rpc('log_visit', { p_src: src }).then(function () {}, function () {}); }
+      // returning = this phone has opened Daily Brick before, or someone is logged in on it
+      var back = !!localStorage.getItem('db_visit_day') || Object.keys(localStorage).some(function (k) { return /^sb-.*-auth-token$/.test(k); });
+      if (localStorage.getItem('db_visit_day') !== day) { localStorage.setItem('db_visit_day', day); sb.rpc('log_visit', { p_src: src, p_returning: back }).then(function () {}, function () {}); }
     } catch (e) {}
   })();
 
@@ -1653,6 +1666,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     show('wall'); thud(); confetti();
     var st = liveStreak(), m = STREAKS.filter(function (x) { return x[0] === st; })[0];
     toast(m && !msg ? st + '-day streak! You earned ' + m[2] + '.' : (msg || 'Brick placed. See you tomorrow!'));
+    if (!msg) inviteMoment(st);
     $('shareTitle').textContent = m ? 'You reached a ' + st + '-day streak!' : st > 1 ? 'Day ' + st + ' of your streak' : 'Show off your brick';
     $('shareText').textContent = 'Share a picture of your brick and invite friends to build with you. You both get a free Gold brick when they join.';
     $('shareCard').hidden = false;
@@ -2070,7 +2084,11 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
       rows.forEach(function (x) {
         var d = document.createElement('div'); d.className = 'srcrow';
         var b = document.createElement('b'); b.textContent = x.src; var sp = document.createElement('span');
-        sp.textContent = fmt(x.visits) + ' visits \u2192 ' + plural(x.signups, 'sign-up');
+        var bits = [];
+        if (x.visits != null) bits.push(fmt(x.visits) + ' visits');   // older server reply
+        if (x['new'] || x.returning) bits.push(fmt(x['new'] || 0) + ' new', fmt(x.returning || 0) + ' back');
+        if (x.older) bits.push(fmt(x.older) + ' earlier');
+        sp.textContent = (bits.length ? bits.join(' \u00b7 ') + ' \u2192 ' : '') + plural(x.signups, 'sign-up');
         d.appendChild(b); d.appendChild(sp); box.appendChild(d);
       });
     });
@@ -2423,6 +2441,39 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   });
   $('shareClose').addEventListener('click', function () { $('shareCard').hidden = true; });
 
+  /* ---- invites: a nudge at proud streak moments, and the weekly top-inviter board ---- */
+  var INVITE_DAYS = [3, 7, 14, 21, 30, 50, 75, 100, 150, 200, 365];
+  function inviteWa() { window.open('https://wa.me/?text=' + encodeURIComponent(inviteText() + ' ' + inviteLink()), '_blank', 'noopener,noreferrer'); }
+  function inviteMoment(st) {
+    if (!user || !profile || INVITE_DAYS.indexOf(st) < 0 || lsGet('db_invpop_' + st)) return;
+    lsSet('db_invpop_' + st, '1');
+    setTimeout(function () {
+      if (!$('pop').hidden) return;
+      showPop({ art: 'invite', artData: st, title: st + ' days in a row! 🔥',
+        body: 'You’re on a roll. Bring a friend along: when they place their first brick, you both get a free Gold brick. This week’s top inviter also wins a month of Supporter.',
+        go: 'Invite a friend on WhatsApp', later: 'Not now', action: { type: 'invite_wa' } });
+    }, 2600);
+  }
+  var invBoard = null;
+  async function loadInviteBoard() {
+    var r; try { r = await sb.rpc('invite_board'); } catch (e) { return; }
+    if (!r || r.error || !r.data) return;
+    var d = invBoard = r.data, box = $('topInvList'); box.textContent = '';
+    var end = new Date(d.ends + 'T12:00:00'), left = Math.max(0, Math.round((end - new Date(todayKey() + 'T12:00:00')) / 864e5));
+    $('topInvTag').textContent = left ? left + (left === 1 ? ' day' : ' days') + ' left' : 'ends tonight';
+    (d.top || []).forEach(function (t, i) {
+      var row = document.createElement('div'); row.className = 'srcrow' + (t.me ? ' me' : '');
+      var b = document.createElement('b'); b.innerHTML = flagTag(t.country); b.appendChild(document.createTextNode((i + 1) + '. ' + (t.me ? 'You' : t.name)));
+      var sp = document.createElement('span'); sp.textContent = plural(t.friends, 'friend');
+      row.appendChild(b); row.appendChild(sp); box.appendChild(row);
+    });
+    if (!(d.top || []).length) box.innerHTML = '<p class="note">Nobody yet this week. One friend could be enough to win!</p>';
+    $('topInvMe').textContent = d.mine ? 'You: ' + plural(d.mine, 'friend') + ' this week.' : 'You: no friends yet this week. Share your link above to get on the board.';
+    $('topInvLast').hidden = !d.last;
+    if (d.last) $('topInvLast').textContent = 'Last week’s winner: ' + (d.last.me ? 'you! 🎉' : d.last.name) + ' (' + plural(d.last.friends, 'friend') + ').';
+    $('topInv').hidden = false;
+  }
+
   /* ---- simple purchases: supporter pass ---- */
   async function payItem(action) {
     await startPay({ action: action }, { kind: action });
@@ -2738,6 +2789,11 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
       elfFigure(g, 247, 150, 34, 1, 175, 145);
       drawBrick(g, 495, 110, 125, 58, '#46c96b', false, 'elf', '', null);
       g.fillStyle = '#ffd36b'; g.font = '700 22px Figtree, sans-serif'; g.textAlign = 'center'; g.fillText('Elf brick', 557, 200);
+    } else if (kind === 'invite') {
+      drawBrick(g, 60, 110, 230, 100, '#d9714e', false, 'plain', 'YOU', null);
+      drawBrick(g, 350, 110, 230, 100, '#d4a76a', false, 'gold', 'FRIEND', null);
+      g.fillStyle = '#ff9a62'; g.font = '800 64px Figtree, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('+', 320, 160);
+      if (data != null) { g.fillStyle = '#ffd36b'; g.font = '800 40px Figtree, sans-serif'; g.fillText(typeof data === 'number' ? '🔥 ' + data : String(data), 320, 60); }
     } else if (kind === 'race') {
       var d = raceData, left = Math.max(0, d.next - d.total), prev = prevMilestone(d.next);
       g.fillStyle = '#ff9a62'; g.font = '800 92px Cinzel, Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('#' + fmt(d.next), 320, 110);
@@ -2765,6 +2821,8 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     else if (a.type === 'place') show(user ? 'place' : 'me');
     else if (a.type === 'elf') { show('wall'); setTimeout(function () { var c = $('elfCard'); if (c && !c.hidden) c.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }); }, 120); }
     else if (a.type === 'join') { if (a.ref) lsSet('db_ref', a.ref); show(user ? 'place' : 'me'); }
+    else if (a.type === 'invite_wa') inviteWa();
+    else if (a.type === 'invite') { show('me'); setTimeout(function () { var c = $('inviteBox'); if (c) c.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }); }, 120); }
     else show(a.type);
   }
   $('popGo').addEventListener('click', function () { var a = popAct; closePop(); doAction(a); });
@@ -2788,6 +2846,19 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   function xmasStartDays() { var now = new Date(Date.now() + 2 * 3600e3), y = now.getUTCFullYear(), start = Date.UTC(y, 10, 15); return Math.ceil((start - now.getTime()) / 864e5); }
   async function startPopups() {
     if (await showGiftLink()) return;
+    if (user) {
+      try {
+        var ib = await sb.rpc('invite_board');
+        if (ib && !ib.error && ib.data && ib.data.won) {
+          sb.rpc('invite_win_seen').then(function () {}, function () {});
+          showPop({ art: 'invite', artData: '🏆', title: 'You’re the top inviter! 🏆',
+            body: 'You brought ' + plural(ib.data.won.friends, 'friend') + ' to the wall last week, more than anyone else. Your prize: a free Gold brick and a month of Supporter. Thank you!',
+            go: 'Use my Gold brick', later: 'Later', action: { type: 'place' } });
+          await loadProfile();
+          return;
+        }
+      } catch (e) {}
+    }
     if (lsGet('db_pop_day') === todayKey()) return;
     var a = await sb.rpc('current_announcement');
     if (!a.error && a.data && a.data.active && a.data.title && lsGet('db_ann_seen') !== String(a.data.version)) {
