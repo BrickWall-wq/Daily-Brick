@@ -1176,12 +1176,12 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   var hit = [];
   // draw the flat wall at the screen's real sharpness (up to 2x), so writing and photos stay crisp when zoomed in
   var WR = Math.min(2, Math.max(1, window.devicePixelRatio || 1)), LW = 1040, LH = 640;
-  /* ---- billboard preview (owner only, for now): one giant brick, 3 bricks wide and 3 rows high, centred on the wall.
+  /* ---- billboard preview (owner only, shown by default while testing): one giant brick, 3 bricks wide and 3 rows high, centred on the wall.
      It takes whole brick spaces only (3 + 4 + 3): where its edge falls halfway along a brick in the middle row,
      that half space is filled with its own half brick, so no builder's brick is ever cut. Bricks flow around it. ---- */
-  (function () { var m = location.search.match(/[?&]billboard=([01])/); if (m) lsSet('db_billboard', m[1] === '1' ? '1' : null); })();
+  (function () { var m = location.search.match(/[?&]billboard=([01])/); if (m) lsSet('db_billboard', m[1] === '0' ? '0' : null); })();
   var BB_X = 404, BB_W = 240, bbReserved = [], bbBox = null, bbHalves = [];
-  function billboardOn() { return !!(profile && profile.is_admin && lsGet('db_billboard') === '1'); }
+  function billboardOn() { return !!(profile && profile.is_admin && lsGet('db_billboard') !== '0'); }   // on for the owner by default; ?billboard=0 hides it
   function slotXY(s, H) { var row = Math.floor(s / COLS), col = s % COLS, off = row % 2 ? 0 : BW / 2; return { row: row, x: col * BW + off - BW / 2 + 4, y: H - (row + 1) * BH }; }
   function planBillboard(n) {
     bbReserved = []; bbBox = null; bbHalves = [];
