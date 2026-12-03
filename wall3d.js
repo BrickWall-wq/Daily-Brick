@@ -683,7 +683,7 @@
       if (!hit) { tip.hidden = true; return; }
       if (hit.object.userData.tower) { towerTip(hit.object.userData.tower, ''); return; }
       var s = L.bricks[hit.instanceId]; if (!s) return;
-      var ph = photoOf(s.b), p = data.profiles[s.b.user_id] || {}, fin = { diamond: '\ud83d\udc8e Legendary Diamond', ruby: '\u2764\ufe0f Rare Ruby', emerald: '\ud83d\udc9a Rare Emerald', elf: '\ud83e\udddd Legendary Elf', gold: 'Gold leaf', glaze: 'Glazed', carved: 'Carved', snow: 'Snow-capped', candy: 'Candy cane', lights: 'Fairy lights', flag: 'Flag' }[s.b.finish];
+      var ph = photoOf(s.b), p = data.profiles[s.b.user_id] || {}, fin = { diamond: '\ud83d\udc8e Legendary Diamond', ruby: '\u2764\ufe0f Rare Ruby', emerald: '\ud83d\udc9a Rare Emerald', elf: '\ud83e\udddd Legendary Elf', gold: 'Gold leaf', glaze: 'Glazed', carved: 'Carved', snow: 'Snow-capped', candy: 'Candy cane', lights: 'Fairy lights', flag: 'Flag', neon: 'Neon' }[s.b.finish];
       var tcc = s.b.country || p.country;
       showTip((/^[A-Z]{2}$/.test(tcc || '') && window.__dbFlagUrl ? '<img src="' + esc(window.__dbFlagUrl(tcc)) + '" alt="" width="20" height="15" style="vertical-align:-2px;margin-right:6px;border-radius:2px">' : '') + '<strong>' + (me && s.b.user_id === me ? 'Your brick' : esc(p.display_name || 'A builder')) + '</strong>' + (fin ? ' · ' + fin : '') + (s.b.message ? ' · “' + esc(s.b.message) + '”' : '') + ' · placed ' + esc(s.b.placed_on)
         + (ph ? (s.b.photo_status === 'pending' ? ' · photo waiting for approval' : '') + '<img src="' + esc(ph) + '" alt="Photo on this brick" style="display:block;width:100%;max-height:38vh;object-fit:cover;border-radius:8px;margin-top:8px">' : '')

@@ -488,6 +488,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
       <div class="preview"><canvas id="prev" width="240" height="112"></canvas><p class="muted" style="font-size:14px">Your brick goes at the end of the wall, right where today's builders are working.</p></div>
       <span class="label">Colour (free)</span>
       <div class="swatches" id="swatches"></div>
+      <div class="swatches neon" id="neonSwatches" hidden></div>
       <span class="label">Finish</span>
       <div class="opts" id="finishes"></div>
       <label class="label" for="inscr">Writing on your brick (free)</label>
@@ -522,7 +523,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
         <div class="plan"><div class="row"><h3>Builder</h3><span class="amt">Free</span></div>
           <ul><li>One brick every day</li><li>8 colours</li><li>Write your initials or a short word on it</li><li>Streaks, rewards and your spot on the wall</li></ul></div>
         <div class="plan hl"><div class="row"><h3>Brick extras</h3><span class="amt">R19 each</span></div>
-          <ul><li>Gold leaf, glazed or carved finish</li><li>Upgrade today's brick even after placing it</li><li>Pay only on the days you want it (about $1)</li><li>Put a photo or picture on your brick</li></ul></div>
+          <ul><li>Gold leaf, glazed, carved or glowing neon finish</li><li>Upgrade today's brick even after placing it</li><li>Pay only on the days you want it (about $1)</li><li>Put a photo or picture on your brick</li></ul></div>
         <div class="plan" id="bizPlan"><div class="row"><h3>Sponsor a tower</h3><span class="amt">From R99 / 30 days</span></div>
           <ul><li>A tower goes up after every 70 bricks</li><li>Your logo on both sides of the tower in 3D, and at the top of the wall</li><li>People tap your logo to visit your website</li><li>For R149, add a billboard: a giant brick with your logo, name and a short line, right in the middle of the 2D wall. It goes up next to the newest bricks and sinks as the wall grows</li><li>30 days per payment. No automatic charges, nothing to cancel</li></ul>
           <div class="form" id="bizManage" hidden>
@@ -553,7 +554,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
           </div>
         </div>
         <div class="plan" id="supPlan"><div class="row"><h3>Supporter pass</h3><span class="amt">R29 / 30 days</span></div>
-          <ul><li>Gold leaf, glazed and carved finishes included, every day</li><li>Christmas finishes included in the festive season</li><li>A streak freeze with every pass</li><li>A Supporter badge on your bricks</li><li>Helps keep Daily Brick growing</li><li>30 days per payment. No automatic charges, nothing to cancel</li></ul>
+          <ul><li>Gold leaf, glazed, carved and neon finishes included, every day</li><li>Christmas finishes included in the festive season</li><li>A streak freeze with every pass</li><li>A Supporter badge on your bricks</li><li>Helps keep Daily Brick growing</li><li>30 days per payment. No automatic charges, nothing to cancel</li></ul>
           <p class="ok" id="supActive" hidden></p>
           <button class="btn" type="button" id="supBuy">Get the pass for R29 (30 days)</button>
           <div class="subbox" id="supSub" hidden><p class="note" id="supSubText"></p>
@@ -864,7 +865,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   }
   var XMAS = xmasSeason();
   if (XMAS) COLORS = COLORS.concat([{ n: 'Christmas red', c: '#c62f3b', x: 1 }, { n: 'Holly green', c: '#2e7d4f', x: 1 }, { n: 'Snow white', c: '#eef1f4', x: 1 }, { n: 'Gingerbread', c: '#a0623a', x: 1 }]);
-  var FIN_NAMES = { diamond: 'Diamond', ruby: 'Ruby', emerald: 'Emerald', elf: 'Elf', gold: 'Gold leaf', glaze: 'Glazed', carved: 'Carved', snow: 'Snow-capped', candy: 'Candy cane', lights: 'Fairy lights', flag: 'Flag' };
+  var FIN_NAMES = { neon: 'Neon', diamond: 'Diamond', ruby: 'Ruby', emerald: 'Emerald', elf: 'Elf', gold: 'Gold leaf', glaze: 'Glazed', carved: 'Carved', snow: 'Snow-capped', candy: 'Candy cane', lights: 'Fairy lights', flag: 'Flag' };
   var CORAL = '#ff9a62';
   var reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var COLS = 13, BW = 80, BH = 40, SHOW = 1000; // the flat wall loads the newest 1,000 bricks and scrolls
@@ -872,7 +873,10 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   var user = null, profile = null, bricks = [], wallTotal = 0, busy = false;
   var sel = { c: COLORS[5].c, f: 'plain', photo: null, blob: null };
   var FINISHES = [{ id: 'plain', n: 'Plain', p: 0 }, { id: 'gold', n: 'Gold leaf', p: 19 }, { id: 'glaze', n: 'Glazed', p: 19 }, { id: 'carved', n: 'Carved pattern', p: 19 }];
-  FINISHES = FINISHES.concat([{ id: 'flag', n: 'Your country\u2019s flag', p: 19 }]);
+  FINISHES = FINISHES.concat([{ id: 'flag', n: 'Your country\u2019s flag', p: 19 }, { id: 'neon', n: 'Neon glow \u2728', p: 19 }]);
+  // the neon finish comes in six colours only
+  var NEON = [{ n: 'Neon green', c: '#39FF14' }, { n: 'Neon yellow', c: '#FFF01F' }, { n: 'Neon orange', c: '#FF7A00' }, { n: 'Neon pink', c: '#FF2BD6' }, { n: 'Neon purple', c: '#B026FF' }, { n: 'Neon blue', c: '#00B3FF' }];
+  function isNeonColor(c) { return NEON.some(function (x) { return x.c === String(c || '').toUpperCase(); }); }
   if (XMAS) FINISHES = FINISHES.concat([{ id: 'snow', n: 'Snow-capped \u2744', p: 19 }, { id: 'candy', n: 'Candy cane \ud83c\udf6c', p: 19 }, { id: 'lights', n: 'Fairy lights \u2728', p: 19 }]);
   FINISHES = FINISHES.concat([{ id: 'ruby', n: 'Ruby \u2764\ufe0f', p: 0, legend: true }, { id: 'emerald', n: 'Emerald \ud83d\udc9a', p: 0, legend: true }, { id: 'diamond', n: 'Diamond \ud83d\udc8e', p: 0, legend: true }, { id: 'elf', n: 'Elf \ud83e\udddd', p: 0, legend: true }]);
   // gems can't be bought: Ruby at a 14-day streak, Emerald for every 5 friends who join, Diamond every 50 streak days
@@ -1107,6 +1111,21 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   }
   window.__dbPaintDiamond = paintDiamond; window.__dbGems = GEMS;
   function drawBrick(ctx, x, y, w, h, color, mine, finish, ins, photo, cc) {
+    if (finish === 'neon') {
+      var nc = isNeonColor(color) ? color : '#39FF14', r = Math.min(6, h * .15), lw = Math.max(2, h * .07), pad = Math.max(2, h * .07);
+      ctx.save();
+      ctx.fillStyle = '#0d1020'; ctx.fillRect(x, y, w, h);
+      var tube = function () { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x + pad, y + pad, w - pad * 2, h - pad * 2, r); else ctx.rect(x + pad, y + pad, w - pad * 2, h - pad * 2); };
+      ctx.shadowColor = nc; ctx.shadowBlur = h * .45; ctx.strokeStyle = nc; ctx.lineWidth = lw; tube(); ctx.stroke(); ctx.stroke();
+      ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = Math.max(1, lw * .4); tube(); ctx.stroke();
+      if (ins) {
+        ctx.font = '700 ' + Math.round(h * .36) + 'px Figtree, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.shadowColor = nc; ctx.shadowBlur = h * .3; ctx.fillStyle = '#ffffff'; ctx.fillText(ins, x + w / 2, y + h / 2, w - pad * 2 - 8);
+      }
+      ctx.restore();
+      if (mine) { ctx.strokeStyle = CORAL; ctx.lineWidth = 3; ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3); }
+      return;
+    }
     ctx.fillStyle = finish === 'gold' ? '#d9a93b' : color; ctx.fillRect(x, y, w, h);
     if (GEMS[finish]) {
       paintDiamond(ctx, x, y, w, h, diamondT, finish);
@@ -1628,6 +1647,22 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     swBox.appendChild(b);
   });
 
+  var nwBox = $('neonSwatches');
+  NEON.forEach(function (c) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'swatch'; b.style.background = c.c; b.style.boxShadow = '0 0 10px ' + c.c; b.title = c.n; b.setAttribute('aria-label', c.n);
+    b.setAttribute('data-c', c.c);
+    b.addEventListener('click', function () { sel.c = c.c; syncNeon(); drawPreview(); });
+    nwBox.appendChild(b);
+  });
+  var lastPlainColor = sel.c;
+  function syncNeon() {
+    var on = sel.f === 'neon';
+    if (on && !isNeonColor(sel.c)) { lastPlainColor = sel.c; sel.c = NEON[0].c; }
+    if (!on && isNeonColor(sel.c)) sel.c = lastPlainColor;
+    swBox.hidden = on; nwBox.hidden = !on;
+    nwBox.querySelectorAll('.swatch').forEach(function (x) { x.setAttribute('aria-pressed', String(x.getAttribute('data-c') === String(sel.c).toUpperCase())); });
+    swBox.querySelectorAll('.swatch').forEach(function (x, i) { x.setAttribute('aria-pressed', String(COLORS[i] && COLORS[i].c === sel.c)); });
+  }
   function total() {
     var f = (rewardFinish() ? 0 : FINISHES.filter(function (x) { return x.id === sel.f; })[0].p) + ($('inscr').value.trim() ? PRICE_INS : 0) + (sel.photo ? PRICE_PHOTO : 0);
     $('placeTotal').textContent = f ? 'R' + f + '.00' : 'Free';
@@ -1648,7 +1683,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
         toast(gm.icon + ' The ' + FIN_NAMES[f.id] + ' brick is ' + gm.word + ': you can\u2019t buy it. Earn one ' + gm.how + more + '.');
       }
       if (f.id === 'flag' && !(profile && validCC(profile.country))) { toast(user ? 'Choose your country on the Me tab first, then pick the flag brick.' : 'Sign up and choose your country to get a flag brick.'); return; }
-      sel.f = f.id; fiBox.querySelectorAll('.opt').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); drawPreview(); render();
+      sel.f = f.id; fiBox.querySelectorAll('.opt').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); syncNeon(); drawPreview(); render();
     });
     fiBox.appendChild(b);
   });

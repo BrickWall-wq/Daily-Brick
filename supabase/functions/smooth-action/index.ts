@@ -42,7 +42,10 @@ const PRICE_FREEZE = 900;    // R9 per streak freeze
 const PRICE_GIFT = 1900;     // R19 to place a gift brick for someone
 const PRICE_SUPPORTER = 2900; // R29 for a 30-day supporter pass
 const CURRENCY = 'ZAR';
-const FINISHES = ['plain', 'gold', 'glaze', 'carved', 'flag'];
+const FINISHES = ['plain', 'gold', 'glaze', 'carved', 'flag', 'neon'];
+// the neon finish comes in six colours only (green, yellow, orange, pink, purple, blue)
+const NEON = ['#39FF14', '#FFF01F', '#FF7A00', '#FF2BD6', '#B026FF', '#00B3FF'];
+function neonColor(c: unknown): string { const u = String(c ?? '').toUpperCase(); return NEON.includes(u) ? u : NEON[0]; }
 // Christmas finishes: only on sale from 15 November to 6 January (South African time)
 const FESTIVE = ['snow', 'candy', 'lights'];
 function festiveSeason(): boolean {
@@ -418,7 +421,7 @@ Deno.serve(async (req) => {
       const { data: prof } = await admin.from('profiles').select('country').eq('id', user.id).maybeSingle();
       if (!prof?.country) finish = 'plain';
     }
-    const color = COLOR_RE.test(String(body.color ?? '')) ? String(body.color) : '#d9714e';
+    const color = finish === 'neon' ? neonColor(body.color) : COLOR_RE.test(String(body.color ?? '')) ? String(body.color) : '#d9714e';
     return await startPayment(user, PRICE_GIFT, { color, finish, kind: 'gift', inscription: to, gift_note: note || null },
       'Daily Brick gift brick');
   }
@@ -460,7 +463,7 @@ Deno.serve(async (req) => {
       const { data: prof } = await admin.from('profiles').select('country').eq('id', user.id).maybeSingle();
       if (!prof?.country) return json({ error: 'Choose your country on the Me tab first, then pick the flag brick.' }, 400);
     }
-    const color = COLOR_RE.test(String(body.color ?? '')) ? body.color : '#d9973a';
+    const color = finish === 'neon' ? neonColor(body.color) : COLOR_RE.test(String(body.color ?? '')) ? body.color : '#d9973a';
     const inscription = String(body.inscription ?? '').replace(/\s+/g, ' ').trim().slice(0, 12) || null;
     if (!(await allowedText(inscription))) return json({ error: 'That writing isn\'t allowed on the wall. Please try something else.' }, 400);
     const photoRaw = String(body.photo_path ?? '');
