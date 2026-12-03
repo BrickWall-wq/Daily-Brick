@@ -554,7 +554,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
           </div>
         </div>
         <div class="plan" id="supPlan"><div class="row"><h3>Supporter pass</h3><span class="amt">R29 / 30 days</span></div>
-          <ul><li>Gold leaf, glazed, carved and neon finishes included, every day</li><li>Christmas finishes included in the festive season</li><li>A streak freeze with every pass</li><li>A Supporter badge on your bricks</li><li>Helps keep Daily Brick growing</li><li>30 days per payment. No automatic charges, nothing to cancel</li></ul>
+          <ul><li>Gold leaf, glazed and carved finishes included, every day</li><li>Christmas finishes included in the festive season</li><li>A streak freeze with every pass</li><li>A Supporter badge on your bricks</li><li>Helps keep Daily Brick growing</li><li>30 days per payment. No automatic charges, nothing to cancel</li></ul>
           <p class="ok" id="supActive" hidden></p>
           <button class="btn" type="button" id="supBuy">Get the pass for R29 (30 days)</button>
           <div class="subbox" id="supSub" hidden><p class="note" id="supSubText"></p>
@@ -920,7 +920,8 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   var REWARD = { glaze: 'credit_glaze', gold: 'credit_gold', carved: 'credit_carved', diamond: 'credit_diamond', ruby: 'credit_ruby', emerald: 'credit_emerald', elf: 'credit_elf' };
   function creditFor(fid) { return profile && REWARD[fid] ? (profile[REWARD[fid]] || 0) : 0; }
   function supporterActive() { return !!(profile && profile.supporter_until && new Date(profile.supporter_until) > new Date()); }
-  function rewardFinish() { return sel.f !== 'plain' && (creditFor(sel.f) > 0 || (!GEMS[sel.f] && supporterActive())); }
+  // neon is always a separate R19, even for supporters
+  function rewardFinish() { return sel.f !== 'plain' && (creditFor(sel.f) > 0 || (!GEMS[sel.f] && sel.f !== 'neon' && supporterActive())); }
   function diamondLocked() { return !!GEMS[sel.f] && creditFor(sel.f) < 1; }
   function badgeFor(n) { return n >= 365 ? 'Year builder' : n >= 100 ? 'Centurion' : n >= 30 ? 'Month builder' : n >= 7 ? 'Week builder' : ''; }
   var todayCount = 0;
@@ -1593,7 +1594,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   function renderRewards() {
     fiBox.querySelectorAll('.opt').forEach(function (b) {
       var fid = b.getAttribute('data-fid'), c = creditFor(fid), p = FINISHES.filter(function (x) { return x.id === fid; })[0].p;
-      var sup = p && supporterActive();
+      var sup = p && fid !== 'neon' && supporterActive();
       var legend = !!GEMS[fid];
       b.children[1].textContent = legend ? (c > 0 ? 'Yours (' + c + ')' : GEMS[fid].short) : sup ? 'Included' : c > 0 ? 'Free reward (' + c + ')' : p ? '+R' + p : 'Free';
       b.classList.toggle('has', (sup || c > 0) && b.getAttribute('aria-pressed') !== 'true');
