@@ -1219,7 +1219,8 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     bbReserved = []; bbPlaced = [];
     var minRow = 0, off = bricks.length >= SHOW ? Math.max(0, (wallTotal || 0) - bricks.length) : 0;
     var nSpaces = Math.floor((off + bricks.length) / BB_EVERY), spaces = [], items = [];
-    for (var n = 1; n <= nSpaces; n++) spaces.push({ n: n, k: n * BB_EVERY - 1 - off, bb: null });
+    // a space only shows once builders have built past it (3 full rows of bricks after it), so it never floats above the newest bricks
+    for (var n = 1; n <= nSpaces; n++) { var sk = n * BB_EVERY - 1 - off; if (bricks.length - 1 - sk >= 3 * COLS) spaces.push({ n: n, k: sk, bb: null }); }
     bbList.forEach(function (bb) {
       // the newest brick that was already on the wall when it went up
       var k = -1; for (var i = bricks.length - 1; i >= 0; i--) if (bricks[i].id <= bb.anchor) { k = i; break; }
