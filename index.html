@@ -1235,7 +1235,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     items.forEach(function (it) {
       var bb = it.bb, k = it.k;
       var r0 = (k < 0 ? 0 : Math.floor(slotFor(k) / COLS) + 1);
-      r0 = Math.max(r0, minRow); if (r0 % 2) r0++;   // start on an even row, so the middle row carries the half bricks
+      r0 = Math.max(r0, minRow);   // starts on the row right after its brick, so the spaces are exactly 70 bricks apart
       for (var r = r0; r < r0 + 3; r++) for (var c = 0; c < COLS; c++) {
         var p = slotXY(r * COLS + c, 0);
         if (Math.min(p.x + BW, BB_X + BB_W) - Math.max(p.x, BB_X) > 0) bbReserved.push({ s: r * COLS + c, x: p.x, row: r });
