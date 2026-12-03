@@ -525,7 +525,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
         <div class="plan hl"><div class="row"><h3>Brick extras</h3><span class="amt">R19 each</span></div>
           <ul><li>Gold leaf, glazed, carved or glowing neon finish</li><li>Upgrade today's brick even after placing it</li><li>Pay only on the days you want it (about $1)</li><li>Put a photo or picture on your brick</li></ul></div>
         <div class="plan" id="bizPlan"><div class="row"><h3>Sponsor a tower</h3><span class="amt">From R99 / 30 days</span></div>
-          <ul><li>A tower goes up after every 70 bricks</li><li>Your logo on both sides of the tower in 3D, and at the top of the wall</li><li>People tap your logo to visit your website</li><li>For R149, add a billboard: a giant brick with your logo, name and a short line, right in the middle of the 2D wall. It goes up next to the newest bricks and sinks as the wall grows</li><li>30 days per payment. No automatic charges, nothing to cancel</li></ul>
+          <ul><li>A tower goes up after every 70 bricks</li><li>Your logo on both sides of the tower in 3D, and at the top of the wall</li><li>People tap your logo to visit your website</li><li>For R149, add a billboard: a giant brick with your logo, name and a short line, in one of the ad spaces on the 2D wall (there is one after every 70 bricks, like the towers). It sits in the wall right away and sinks as the wall grows</li><li>30 days per payment. No automatic charges, nothing to cancel</li></ul>
           <div class="form" id="bizManage" hidden>
             <p class="ok" id="bizActive"></p>
             <label class="label" for="bizNameEdit">Business name</label>
@@ -1211,13 +1211,28 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   }
   function slotXY(s, H) { var row = Math.floor(s / COLS), col = s % COLS, off = row % 2 ? 0 : BW / 2; return { row: row, x: col * BW + off - BW / 2 + 4, y: H - (row + 1) * BH }; }
   function slotFor(i) { var s = i; for (var k = 0; k < bbReserved.length; k++) if (bbReserved[k].s <= s) s++; return s; }
+  /* Ad spaces (3 Dec): like the towers in 3D, the 2D wall has one billboard space after every 70 bricks, already set into
+     the built wall. Each paid billboard takes the highest free space at or below the brick that was newest when it was
+     bought, so it sits down in the wall instead of at the top waiting for builders. Free spaces show "Your ad here". */
+  var BB_EVERY = 70;
   function planBillboards() {
     bbReserved = []; bbPlaced = [];
-    var minRow = 0;
+    var minRow = 0, off = bricks.length >= SHOW ? Math.max(0, (wallTotal || 0) - bricks.length) : 0;
+    var nSpaces = Math.floor((off + bricks.length) / BB_EVERY), spaces = [], items = [];
+    for (var n = 1; n <= nSpaces; n++) spaces.push({ n: n, k: n * BB_EVERY - 1 - off, bb: null });
     bbList.forEach(function (bb) {
       // the newest brick that was already on the wall when it went up
       var k = -1; for (var i = bricks.length - 1; i >= 0; i--) if (bricks[i].id <= bb.anchor) { k = i; break; }
-      if (k < 0 && bricks.length >= SHOW) return;   // it has sunk below the part of the wall that is loaded
+      var pick = null;
+      for (var j = spaces.length - 1; j >= 0; j--) if (!spaces[j].bb && spaces[j].k <= k && spaces[j].k >= 0) { pick = spaces[j]; break; }
+      if (!pick) for (var j2 = 0; j2 < spaces.length; j2++) if (!spaces[j2].bb && spaces[j2].k >= 0) { pick = spaces[j2]; break; }
+      if (pick) pick.bb = bb;
+      else if (k >= 0 || bricks.length < SHOW) items.push({ k: k, bb: bb });   // no space left: it goes up by its own brick, as before
+    });
+    spaces.forEach(function (s) { if (s.k >= 0) items.push({ k: s.k, bb: s.bb, n: s.n }); });
+    items.sort(function (a, b) { return a.k - b.k; });
+    items.forEach(function (it) {
+      var bb = it.bb, k = it.k;
       var r0 = (k < 0 ? 0 : Math.floor(slotFor(k) / COLS) + 1);
       r0 = Math.max(r0, minRow); if (r0 % 2) r0++;   // start on an even row, so the middle row carries the half bricks
       for (var r = r0; r < r0 + 3; r++) for (var c = 0; c < COLS; c++) {
@@ -1225,7 +1240,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
         if (Math.min(p.x + BW, BB_X + BB_W) - Math.max(p.x, BB_X) > 0) bbReserved.push({ s: r * COLS + c, x: p.x, row: r });
       }
       bbReserved.sort(function (a, b) { return a.s - b.s; });
-      bbPlaced.push({ bb: bb, r0: r0 }); minRow = r0 + 3;
+      bbPlaced.push({ bb: bb, r0: r0, n: it.n || 0 }); minRow = r0 + 3;
     });
   }
   function bbSite(w) { if (!w) return null; return /^https?:\/\//i.test(w) ? w.replace(/^http:/i, 'https:') : 'https://' + w; }
@@ -1240,6 +1255,17 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     bbPlaced.forEach(function (pl) {
       var bb = pl.bb, y = H - (pl.r0 + 3) * BH;
       var bx = BB_X + 2, by = y + 2, bw = BB_W - 4, bh = 3 * BH - 4;
+      if (!bb) {   // a free ad space
+        ctx.save();
+        ctx.fillStyle = 'rgba(95,214,196,.10)'; ctx.fillRect(bx, by, bw, bh);
+        ctx.setLineDash([8, 6]); ctx.strokeStyle = '#5fd6c4'; ctx.lineWidth = 2.5; ctx.strokeRect(bx + 2, by + 2, bw - 4, bh - 4); ctx.setLineDash([]);
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#f1f7f4'; ctx.font = '800 24px Figtree, sans-serif'; ctx.fillText('YOUR AD HERE', bx + bw / 2, by + bh / 2 - 14, bw - 20);
+        ctx.fillStyle = '#5fd6c4'; ctx.font = '700 14px Figtree, sans-serif'; ctx.fillText('Billboard + tower · R' + BB_PRICE + ' / 30 days', bx + bw / 2, by + bh / 2 + 16, bw - 20);
+        ctx.restore();
+        bbHits.push({ x: bx, y: by, w: bw, h: bh, bb: null, n: pl.n });
+        return;
+      }
       ctx.save();
       ctx.fillStyle = '#fff6e8'; ctx.fillRect(bx, by, bw, bh);
       ctx.strokeStyle = '#d9714e'; ctx.lineWidth = 3; ctx.strokeRect(bx + 1.5, by + 1.5, bw - 3, bh - 3);
@@ -1263,8 +1289,14 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   function billboardTap(px, py) {
     for (var i = 0; i < bbHits.length; i++) {
       var q = bbHits[i]; if (px < q.x || px > q.x + q.w || py < q.y || py > q.y + q.h) continue;
-      var bb = q.bb, site = bbSite(bb.website), mine = user && bb.user_id === user.id;
       $('tip').hidden = true;
+      if (!q.bb) {
+        showPop({ art: 'logo', title: 'Your ad here',
+          body: 'Put your business on the wall: a billboard here with your logo, name and a short line, plus your logo on a tower in 3D. R' + BB_PRICE + ' for 30 days, nothing renews.',
+          go: 'See the package', later: 'Close', action: { type: 'sponsor' } });
+        return true;
+      }
+      var bb = q.bb, site = bbSite(bb.website), mine = user && bb.user_id === user.id;
       showPop({ art: 'logo', title: bb.name || 'A business',
         body: (bb.line ? bb.line + ' · ' : '') + (mine ? 'Your billboard' : 'A sponsored billboard') + ' on the wall until ' + longDate(bb.until) + '.',
         go: site ? 'Visit website' : 'OK', later: 'Close', action: site ? { type: 'link', link: site } : null });
@@ -2960,6 +2992,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     else if (a.type === 'elf') { show('wall'); setTimeout(function () { var c = $('elfCard'); if (c && !c.hidden) c.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }); }, 120); }
     else if (a.type === 'join') { if (a.ref) lsSet('db_ref', a.ref); show(user ? 'place' : 'me'); }
     else if (a.type === 'invite_wa') inviteWa();
+    else if (a.type === 'sponsor') { var fr = 0; for (var tn = 1; tn <= towersBuilt; tn++) if (!towerHeld(tn)) { fr = tn; break; } sponsorTower(fr || null); }
     else if (a.type === 'invite') { show('me'); setTimeout(function () { var c = $('inviteBox'); if (c) c.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }); }, 120); }
     else show(a.type);
   }
