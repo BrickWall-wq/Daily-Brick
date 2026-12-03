@@ -37,8 +37,7 @@ const PRICE_INSCRIPTION = 0;      // writing on the brick is free
 const PRICE_PHOTO = 1900;
 const PRICE_BUSINESS = 8900; // R89 for 30 days of the old business plan (no longer sold)
 const PRICE_TOWER = 9900;    // R99 for 30 days of sponsoring one tower
-const PRICE_BILLBOARD = 14900; // R149 for 7 days of a billboard on the 2D wall
-const BILLBOARD_MAX = 2;       // at most this many billboards on the wall at once
+const PRICE_PACKAGE = 14900; // R149 for 30 days of a tower plus a billboard on the 2D wall
 const PRICE_FREEZE = 900;    // R9 per streak freeze
 const PRICE_GIFT = 1900;     // R19 to place a gift brick for someone
 const PRICE_SUPPORTER = 2900; // R29 for a 30-day supporter pass
@@ -434,7 +433,9 @@ Deno.serve(async (req) => {
     return json({ error: 'The Business plan has been replaced by tower sponsorship. Pick a tower on the Plans screen.' }, 400);
   }
 
-  if (body.action === 'tower') {
+  // tower only (R99), or the package: tower + billboard on the 2D wall (R149), both for 30 days
+  if (body.action === 'tower' || body.action === 'package') {
+    const pkg = body.action === 'package';
     const tower_no = Math.floor(Number(body.tower_no));
     const { data: built } = await admin.rpc('towers_built');
     const maxTower = Number(built ?? 0);
@@ -445,27 +446,11 @@ Deno.serve(async (req) => {
     const business_name = String(body.business_name ?? prof?.business_name ?? '').replace(/\s+/g, ' ').trim().slice(0, 24);
     if (!business_name) return json({ error: 'Enter your business name first.' }, 400);
     if (!(await allowedText(business_name))) return json({ error: 'That business name isn\'t allowed. Please choose another.' }, 400);
-    return await startPayment(user, PRICE_TOWER, { color: '#2fa89a', kind: 'tower', business_name, tower_no }, `Daily Brick tower ${tower_no} sponsorship (30 days)`);
-  }
-
-  // ---- billboard: one giant brick on the 2D wall for 7 days (at most BILLBOARD_MAX at once, one per business) ----
-  if (body.action === 'billboard') {
-    const { data: up } = await admin.from('billboards').select('user_id,until').eq('removed', false).gt('until', new Date().toISOString());
-    const live = up ?? [];
-    if (live.some((b: any) => b.user_id === user.id)) return json({ error: 'Your billboard is already on the wall. You can book the next one when it ends.' }, 400);
-    if (live.length >= BILLBOARD_MAX) {
-      const next = live.map((b: any) => b.until).sort()[0];
-      const when = new Date(next).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', timeZone: 'Africa/Johannesburg' });
-      return json({ error: `Both billboard spaces are taken right now. The next one frees up on ${when}.` }, 400);
-    }
-    const { data: prof } = await admin.from('profiles').select('business_name').eq('id', user.id).maybeSingle();
-    const business_name = String(body.business_name ?? prof?.business_name ?? '').replace(/\s+/g, ' ').trim().slice(0, 24);
-    if (!business_name) return json({ error: 'Enter your business name first.' }, 400);
-    if (!(await allowedText(business_name))) return json({ error: 'That business name isn\'t allowed. Please choose another.' }, 400);
+    if (!pkg) return await startPayment(user, PRICE_TOWER, { color: '#2fa89a', kind: 'tower', business_name, tower_no }, `Daily Brick tower ${tower_no} sponsorship (30 days)`);
     const line = String(body.line ?? '').replace(/\s+/g, ' ').trim().slice(0, 40) || null;
     if (!(await allowedText(line))) return json({ error: 'That line of text isn\'t allowed. Please try something else.' }, 400);
-    return await startPayment(user, PRICE_BILLBOARD, { color: '#d9714e', kind: 'billboard', business_name, inscription: line },
-      'Daily Brick billboard on the wall (7 days)');
+    return await startPayment(user, PRICE_PACKAGE, { color: '#2fa89a', kind: 'package', business_name, tower_no, inscription: line },
+      `Daily Brick tower ${tower_no} + billboard (30 days)`);
   }
 
   if (body.action === 'create') {

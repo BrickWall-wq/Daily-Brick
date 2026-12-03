@@ -1,10 +1,10 @@
--- Billboards on the 2D wall (3 Dec 2026)
--- A business rents one giant brick (3 bricks wide, 3 rows high) for 7 days. It is set into the wall just above the
+-- Business package: tower + billboard on the 2D wall, R149 for 30 days (3 Dec 2026). Tower-only stays at R99.
+-- The billboard is one giant brick (3 bricks wide, 3 rows high), no limit on how many are up at once. It is set into the wall just above the
 -- newest bricks when it is bought, so builders' bricks flow around it and it slowly sinks as the wall grows.
 -- It takes whole brick spaces only (3 + 4 + 3); the two half spaces in its middle row are its own half bricks,
 -- so no builder's brick is ever cut. The app works out the exact spaces from anchor_brick (the newest brick when
 -- it went up). The 3D wall is not changed.
--- Additive: a new table, 3 new functions, 'billboard' allowed as an order kind, fulfill_order taught about it.
+-- Additive: a new table, 2 new functions, 'package' allowed as an order kind, fulfill_order taught about it.
 
 create table if not exists public.billboards (
   id bigserial primary key,
@@ -21,7 +21,7 @@ revoke all on public.billboards from anon, authenticated;
 
 alter table public.orders drop constraint if exists orders_kind_check;
 alter table public.orders add constraint orders_kind_check
-  check (kind = any (array['extras','business','freeze','supporter','gift','tower','billboard']));
+  check (kind = any (array['extras','business','freeze','supporter','gift','tower','package']));
 
 -- billboards on the wall now, oldest first, with the business details people may see
 create or replace function public.billboards_active()
@@ -35,14 +35,6 @@ returns json language sql stable security definer set search_path = public as $$
   where not b.removed and b.until > now();
 $$;
 grant execute on function public.billboards_active() to anon, authenticated;
-
--- how many billboards are up right now, and when the next space frees up (at most 2 at a time)
-create or replace function public.billboard_space()
-returns json language sql stable security definer set search_path = public as $$
-  select json_build_object('used', count(*), 'max', 2, 'next_free', min(until))
-  from public.billboards where not removed and until > now();
-$$;
-grant execute on function public.billboard_space() to anon, authenticated;
 
 -- the owner can take a billboard down early
 create or replace function public.billboard_remove(p_id bigint)
@@ -72,7 +64,7 @@ begin
     return v_order;
   end if;
 
-  if v_order.kind = 'tower' then
+  if v_order.kind in ('tower', 'package') then
     v_no := v_order.tower_no;
     perform pg_advisory_xact_lock(424242);
     select * into v_t from public.tower_sponsors where tower_no = v_no;
@@ -95,15 +87,19 @@ begin
     update public.profiles set is_business = true,
       business_name = coalesce(nullif(v_order.business_name, ''), business_name)
     where id = v_order.user_id;
-  elsif v_order.kind = 'billboard' then
-    -- goes up just above the newest brick, for 7 days
-    insert into public.billboards (user_id, order_ref, anchor_brick, line, until)
-    values (v_order.user_id, v_order.reference, coalesce((select max(id) from public.bricks), 0),
-            nullif(v_order.inscription, ''), now() + interval '7 days')
-    on conflict (order_ref) do nothing;
-    update public.profiles set is_business = true,
-      business_name = coalesce(nullif(v_order.business_name, ''), business_name)
-    where id = v_order.user_id;
+    if v_order.kind = 'package' then
+      -- the billboard: a running one gets 30 more days (and the new line, if any); otherwise a new one goes up
+      -- just above the newest brick
+      update public.billboards set until = until + interval '30 days', line = coalesce(nullif(v_order.inscription, ''), line)
+      where id = (select id from public.billboards where user_id = v_order.user_id and not removed and until > now()
+                  order by until desc limit 1);
+      if not found then
+        insert into public.billboards (user_id, order_ref, anchor_brick, line, until)
+        values (v_order.user_id, v_order.reference, coalesce((select max(id) from public.bricks), 0),
+                nullif(v_order.inscription, ''), now() + interval '30 days')
+        on conflict (order_ref) do nothing;
+      end if;
+    end if;
   elsif v_order.kind = 'business' then
     update public.profiles set
       is_business = true,

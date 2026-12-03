@@ -523,8 +523,8 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
           <ul><li>One brick every day</li><li>8 colours</li><li>Write your initials or a short word on it</li><li>Streaks, rewards and your spot on the wall</li></ul></div>
         <div class="plan hl"><div class="row"><h3>Brick extras</h3><span class="amt">R19 each</span></div>
           <ul><li>Gold leaf, glazed or carved finish</li><li>Upgrade today's brick even after placing it</li><li>Pay only on the days you want it (about $1)</li><li>Put a photo or picture on your brick</li></ul></div>
-        <div class="plan" id="bizPlan"><div class="row"><h3>Sponsor a tower</h3><span class="amt">R99 / 30 days</span></div>
-          <ul><li>A tower goes up after every 70 bricks</li><li>Your logo on both sides of the tower in 3D, and at the top of the wall</li><li>People tap your logo to visit your website</li><li>30 days per payment. No automatic charges, nothing to cancel</li></ul>
+        <div class="plan" id="bizPlan"><div class="row"><h3>Sponsor a tower</h3><span class="amt">From R99 / 30 days</span></div>
+          <ul><li>A tower goes up after every 70 bricks</li><li>Your logo on both sides of the tower in 3D, and at the top of the wall</li><li>People tap your logo to visit your website</li><li>For R149, add a billboard: a giant brick with your logo, name and a short line, right in the middle of the 2D wall. It goes up next to the newest bricks and sinks as the wall grows</li><li>30 days per payment. No automatic charges, nothing to cancel</li></ul>
           <div class="form" id="bizManage" hidden>
             <p class="ok" id="bizActive"></p>
             <label class="label" for="bizNameEdit">Business name</label>
@@ -544,21 +544,12 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
             <p class="note" id="towerPickNote"></p>
             <label class="label" for="bizNameIn" id="bizNameLabel">Business name</label>
             <input type="text" id="bizNameIn" maxlength="24" placeholder="Your business name" autocomplete="organization">
-            <button class="btn" type="button" id="bizBuyBtn">Pick a tower first</button>
-            <p class="note">Paid once by card through iKhokha. It doesn't renew by itself: come back and add 30 days whenever you like.</p>
-          </div>
-        </div>
-        <div class="plan" id="bbPlan"><div class="row"><h3>Billboard on the wall</h3><span class="amt">R149 / 7 days</span></div>
-          <ul><li>A giant brick with your logo and name, right in the middle of the wall</li><li>It goes up next to the newest bricks and slowly sinks as the wall grows</li><li>Add one short line, like an offer or your slogan</li><li>People tap it to visit your website</li><li>Only 2 billboards on the wall at a time</li></ul>
-          <div class="form">
-            <p class="ok" id="bbMine" hidden></p>
-            <p class="note" id="bbSpace"></p>
-            <label class="label" for="bbName" id="bbNameLabel">Business name</label>
-            <input type="text" id="bbName" maxlength="24" placeholder="Your business name" autocomplete="organization">
-            <label class="label" for="bbLine" id="bbLineLabel">One short line (optional)</label>
+            <label class="label" for="bbLine">Billboard line (optional, for tower + billboard)</label>
             <input type="text" id="bbLine" maxlength="40" placeholder="Fresh coffee on the N1">
-            <button class="btn" type="button" id="bbBuy">Put up my billboard for R149 (7 days)</button>
-            <p class="note">Paid once by card through iKhokha. Your logo and website show on it once approved: add them under Sponsor a tower after paying.</p>
+            <p class="ok" id="bbMine" hidden></p>
+            <button class="btn" type="button" id="bbBuy">Pick a tower first</button>
+            <button class="btn ghost" type="button" id="bizBuyBtn">Pick a tower first</button>
+            <p class="note">Paid once by card through iKhokha. It doesn't renew by itself: come back and add 30 days whenever you like.</p>
           </div>
         </div>
         <div class="plan" id="supPlan"><div class="row"><h3>Supporter pass</h3><span class="amt">R29 / 30 days</span></div>
@@ -1193,7 +1184,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
      It goes up just above the newest brick when it is bought (its "anchor"), builders' bricks flow around it, and it
      slowly sinks as the wall grows. It takes whole brick spaces only (3 + 4 + 3): where its edge falls halfway along a
      brick in the middle row, that half space gets its own half brick, so no builder's brick is ever cut. 2D wall only. ---- */
-  var BB_X = 404, BB_W = 240, BB_PRICE = 149, BB_MAX = 2, bbList = [], bbReserved = [], bbPlaced = [], bbHits = [];
+  var BB_X = 404, BB_W = 240, BB_PRICE = 149, bbList = [], bbReserved = [], bbPlaced = [], bbHits = [];
   async function loadBillboards() {
     try { var r = await sb.rpc('billboards_active'); bbList = (!r.error && Array.isArray(r.data)) ? r.data : []; } catch (e) { bbList = []; }
     renderBillboardPlan();
@@ -1263,19 +1254,14 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   }
   function myBillboard() { return user ? bbList.filter(function (b) { return b.user_id === user.id; })[0] || null : null; }
   function renderBillboardPlan() {
-    if (!$('bbPlan')) return;
-    var mine = myBillboard(), full = bbList.length >= BB_MAX && !mine;
-    var next = bbList.map(function (b) { return b.until; }).sort()[0];
+    if (!$('bbBuy')) return;
+    var mine = myBillboard(), pt = pickTower && towerHeld(pickTower);
     $('bbMine').hidden = !mine;
-    if (mine) $('bbMine').textContent = 'Your billboard is on the wall until ' + longDate(mine.until) + '. Tap it on the wall to see it.';
-    $('bbSpace').textContent = mine ? '' : full ? 'Both billboard spaces are taken. The next one frees up on ' + longDate(next) + '.'
-      : (BB_MAX - bbList.length) + ' of ' + BB_MAX + ' billboard spaces free right now.';
-    var hasName = profile && profile.business_name;
-    $('bbName').hidden = !!hasName || !!mine; $('bbNameLabel').hidden = !!hasName || !!mine;
-    $('bbLine').hidden = !!mine; $('bbLineLabel').hidden = !!mine;
-    $('bbBuy').hidden = !!mine; $('bbBuy').disabled = full;
-    $('bbBuy').textContent = full ? 'No space free right now' : 'Put up my billboard for R' + BB_PRICE + ' (7 days)';
+    if (mine) $('bbMine').textContent = 'Your billboard is on the wall until ' + longDate(mine.until) + '.';
+    $('bbBuy').disabled = !pickTower;
+    $('bbBuy').textContent = !pickTower ? 'Pick a tower first' : (pt ? 'Add 30 days: tower ' + pickTower + ' + billboard for R' : 'Tower ' + pickTower + ' + billboard for R') + BB_PRICE + ' (30 days)';
   }
+
   function drawWall() {
     var cv = $('wall'), n = bricks.length, sc = $('wallscroll'), oldH = cv.getBoundingClientRect().height;
     planBillboards();
@@ -1803,7 +1789,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     extras: function (i) { return i.hadPhoto ? 'Thank you! Everyone will see your photo once it is approved.' : i.wasPlaced ? 'Your brick is upgraded. Thank you!' : 'Your special brick is on the wall. Thank you!'; },
     business: function () { return 'Business plan active for 30 days!'; },
     tower: function (i) { return 'Your tower is sponsored for 30 days! Add your logo and website below.'; },
-    billboard: function () { return 'Your billboard is up on the wall for 7 days! Add your logo and website under Sponsor a tower so they show on it.'; },
+    package: function () { return 'Your tower and billboard are live for 30 days! Add your logo and website below so they show on both.'; },
     supporter: function () { return 'You\'re a supporter for 30 days! All finishes are included. Thank you.'; },
     freeze: function () { return 'Streak freeze added. Your streak is safer now.'; }
   };
@@ -1914,15 +1900,17 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     })(n);
     var btn = $('bizBuyBtn'), pt = pickTower && towerHeld(pickTower);
     btn.disabled = !pickTower;
-    btn.textContent = !pickTower ? 'Pick a tower first' : pt ? 'Add 30 days to tower ' + pickTower + ' for R99' : 'Sponsor tower ' + pickTower + ' for R99 (30 days)';
+    btn.textContent = !pickTower ? 'Pick a tower first' : pt ? 'Add 30 days to tower ' + pickTower + ' only for R99' : 'Tower ' + pickTower + ' only for R99 (30 days)';
+    renderBillboardPlan();
     var hasName = profile && profile.business_name && bizAccess();
     $('bizNameIn').hidden = !!hasName; $('bizNameLabel').hidden = !!hasName;
   }
   $('bbBuy').addEventListener('click', function () {
     if (!user) { show('me'); toast('Create an account or log in first.'); return; }
-    var name = (profile && profile.business_name) || $('bbName').value.trim();
-    if (!name) { toast('Enter your business name first.'); $('bbName').focus(); return; }
-    startPay({ action: 'billboard', business_name: name, line: $('bbLine').value.trim() }, { kind: 'billboard' });
+    if (!pickTower) { toast('Pick a tower first.'); return; }
+    var name = (bizAccess() && profile && profile.business_name) || $('bizNameIn').value.trim();
+    if (!name) { toast('Enter your business name first.'); $('bizNameIn').focus(); return; }
+    startPay({ action: 'package', tower_no: pickTower, business_name: name, line: $('bbLine').value.trim() }, { kind: 'package', tower: pickTower });
   });
   $('bizBuyBtn').addEventListener('click', function () {
     if (!user) { show('me'); toast('Create an account or log in first.'); return; }
