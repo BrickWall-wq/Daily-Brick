@@ -942,6 +942,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     todayCount = c.error ? (profile && profile.last_brick_date === todayUTC() ? 1 : 0) : (c.count || 0);
     await loadSubs();
     render(); renderBiz();
+    if (billboardOn() || bbBox) drawWall();
     if (profile && profile.is_admin && !$('tab-me').hidden) { loadPending(); loadOwner(); }
     claimOAuthInvite();
   }
@@ -1175,9 +1176,59 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   var hit = [];
   // draw the flat wall at the screen's real sharpness (up to 2x), so writing and photos stay crisp when zoomed in
   var WR = Math.min(2, Math.max(1, window.devicePixelRatio || 1)), LW = 1040, LH = 640;
+  /* ---- billboard preview (owner only, for now): one giant brick, 3 bricks wide and 3 rows high, centred on the wall.
+     It takes whole brick spaces only (3 + 4 + 3): where its edge falls halfway along a brick in the middle row,
+     that half space is filled with its own half brick, so no builder's brick is ever cut. Bricks flow around it. ---- */
+  (function () { var m = location.search.match(/[?&]billboard=([01])/); if (m) lsSet('db_billboard', m[1] === '1' ? '1' : null); })();
+  var BB_X = 404, BB_W = 240, bbReserved = [], bbBox = null, bbHalves = [];
+  function billboardOn() { return !!(profile && profile.is_admin && lsGet('db_billboard') === '1'); }
+  function slotXY(s, H) { var row = Math.floor(s / COLS), col = s % COLS, off = row % 2 ? 0 : BW / 2; return { row: row, x: col * BW + off - BW / 2 + 4, y: H - (row + 1) * BH }; }
+  function planBillboard(n) {
+    bbReserved = []; bbBox = null; bbHalves = [];
+    if (!billboardOn()) return;
+    // preview: sit it a few rows below the newest bricks, on an even row so the middle row carries the half bricks
+    var top = Math.floor(n / COLS), r0 = Math.max(0, top - 5); if (r0 % 2) r0--;
+    for (var r = r0; r < r0 + 3; r++) for (var c = 0; c < COLS; c++) {
+      var p = slotXY(r * COLS + c, 0);
+      if (Math.min(p.x + BW, BB_X + BB_W) - Math.max(p.x, BB_X) > 0) bbReserved.push({ s: r * COLS + c, x: p.x, row: r });
+    }
+    bbReserved.sort(function (a, b) { return a.s - b.s; });
+    bbBox = { r0: r0 };
+  }
+  function slotFor(i) { var s = i; for (var k = 0; k < bbReserved.length; k++) if (bbReserved[k].s <= s) s++; return s; }
+  function drawBillboard(ctx, H) {
+    if (!bbBox) return;
+    var y = H - (bbBox.r0 + 3) * BH, x = BB_X, w = BB_W, h = 3 * BH, cols = ['#d9714e', '#5fa3b0', '#d4a76a', '#6a8f5a', '#cf8585', '#e0a050', '#8a6fb0', '#3f7f8c'];
+    bbReserved.forEach(function (q) {
+      var qy = H - (q.row + 1) * BH, col = cols[(q.s * 7 + 3) % cols.length];
+      if (q.x < x) drawBrick(ctx, q.x + 2, qy + 2, x - q.x - 4, BH - 4, col, false, 'plain', '', null);
+      if (q.x + BW > x + w) drawBrick(ctx, x + w + 2, qy + 2, q.x + BW - x - w - 4, BH - 4, col, false, 'plain', '', null);
+    });
+    var bx = x + 2, by = y + 2, bw = w - 4, bh = h - 4, name = (profile && profile.business_name) || 'Your business here';
+    ctx.save();
+    ctx.fillStyle = '#fff6e8'; ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeStyle = '#d9714e'; ctx.lineWidth = 3; ctx.strokeRect(bx + 1.5, by + 1.5, bw - 3, bh - 3);
+    var tx = bx + 14, showLogo = profile && profile.logo_url && profile.logo_status === 'approved';
+    if (showLogo) {
+      var im = imgFor(publicUrl(profile.logo_url));
+      if (im.complete && im.naturalWidth) { var lh = bh * .5, lw = Math.min(im.naturalWidth * lh / im.naturalHeight, bw * .38); ctx.drawImage(im, tx, by + (bh - lh) / 2, lw, lh); tx += lw + 10; }
+    } else {
+      [['#d9714e', 0, 0], ['#5fa3b0', 1, 0], ['#d4a76a', .5, 1]].forEach(function (b) { ctx.fillStyle = b[0]; ctx.fillRect(tx + b[1] * 30, by + bh / 2 - 22 + b[2] * 24, 28, 20); });
+      tx += 76;
+    }
+    ctx.fillStyle = '#3a2418'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = '700 22px Figtree, sans-serif'; ctx.fillText(name, tx, by + bh / 2 - 9, bx + bw - 10 - tx);
+    ctx.fillStyle = '#4f6e7c'; ctx.font = '600 13px Figtree, sans-serif'; ctx.fillText('Billboard preview · only you see this', tx, by + bh / 2 + 16, bx + bw - 10 - tx);
+    ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(bx, by + bh - 10, bw, 10);
+    ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(bx, by, bw, 3);
+    ctx.font = '700 11px Figtree, sans-serif'; var tw = ctx.measureText('SPONSORED').width + 12;
+    ctx.fillStyle = '#5fd6c4'; ctx.fillRect(bx + 8, by + 8, tw, 17); ctx.fillStyle = '#071820'; ctx.fillText('SPONSORED', bx + 14, by + 17);
+    ctx.restore();
+  }
   function drawWall() {
     var cv = $('wall'), n = bricks.length, sc = $('wallscroll'), oldH = cv.getBoundingClientRect().height;
-    LH = Math.max(4, Math.ceil((n + 1) / COLS)) * BH;
+    planBillboard(n);
+    LH = Math.max(4, Math.ceil((n + 1 + bbReserved.length) / COLS)) * BH;
     cv.width = LW * WR; cv.height = LH * WR;
     sizeWall();
     // newest bricks sit at the top: if a new row appears while someone is looking further down, keep their place
@@ -1187,7 +1238,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     var ctx = cv.getContext('2d'), H = LH;
     ctx.setTransform(WR, 0, 0, WR, 0, 0); ctx.imageSmoothingQuality = 'high';
     ctx.fillStyle = '#071820'; ctx.fillRect(0, 0, LW, H); hit = [];
-    function pos(i) { var row = Math.floor(i / COLS), col = i % COLS, off = row % 2 ? 0 : BW / 2; return { x: col * BW + off - BW / 2 + 4, y: H - (row + 1) * BH }; }
+    function pos(i) { i = slotFor(i); var row = Math.floor(i / COLS), col = i % COLS, off = row % 2 ? 0 : BW / 2; return { x: col * BW + off - BW / 2 + 4, y: H - (row + 1) * BH }; }
     bricks.forEach(function (b, i) {
       var p = pos(i), mine = user && b.user_id === user.id;
       drawBrick(ctx, p.x + 2, p.y + 2, BW - 4, BH - 4, b.color, mine, b.finish, b.message, photoSrc(b, mine), b.country || (b.profiles && b.profiles.country));
@@ -1195,6 +1246,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
       hit.push({ x: p.x + 2, y: p.y + 2, w: BW - 4, h: BH - 4, b: b, mine: mine });
     });
     drawBanners(ctx, pos);
+    drawBillboard(ctx, H);
     drawElf(ctx, elfPeek());
     { var f = pos(n); ctx.setLineDash([6, 5]); ctx.strokeStyle = CORAL; ctx.lineWidth = 2; ctx.strokeRect(f.x + 4, f.y + 4, BW - 8, BH - 8); ctx.setLineDash([]); }
     wallPos = pos;
@@ -1343,6 +1395,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
       if (pr.longest_streak >= 365) { ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 3; ctx.strokeRect(o.x + 1.5, o.y + 1.5, o.w - 3, o.h - 3); }
     });
     if (wallPos) { var f = wallPos(bricks.length); ctx.setLineDash([6, 5]); ctx.strokeStyle = CORAL; ctx.lineWidth = 2; ctx.strokeRect(f.x + 4, f.y + 4, BW - 8, BH - 8); ctx.setLineDash([]); }
+    drawBillboard(ctx, LH);
     drawElf(ctx, elfPeek());
     ctx.restore();
   }
