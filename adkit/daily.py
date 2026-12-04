@@ -32,6 +32,15 @@ def spelled(word, letters):
     return k
 # special days the owner asked for: date -> theme (beats everything except a milestone)
 FEATURE = {'2026-12-02': 'photo', '2026-12-03': 'elf'}
+# Carel (4 Dec): this weekend's videos should focus on how the real 2D wall in the app looks.
+# With "wall" in stats.json (every brick, oldest first: [color, finish, message, day offset from today, country]),
+# these dates draw the app's own 2D wall and build the video around it. DB_WALL2D=1 forces it on any day.
+WALL2D_DAYS = {'2026-12-05', '2026-12-06'}
+WALL = s.get('wall') or []
+WALL2D = bool(WALL) and (DT.isoformat() in WALL2D_DAYS or os.environ.get('DB_WALL2D') == '1')
+def _off(b): return int(b[3]) if len(b) > 3 and b[3] is not None else 0
+if WALL2D and WD == 6 and not s.get('week'):
+    s['week'] = [[(DT + datetime.timedelta(days=o)).strftime('%A'), [b[0] for b in WALL if _off(b) == o]] for o in range(-6, 1)]
 if s.get('funny'): theme = 'funny'                 # once, when a big milestone is reached
 elif FEATURE.get(DT.isoformat()): theme = FEATURE[DT.isoformat()]
 elif WD == 0: theme = 'challenge'                  # Monday: announce the secret word
@@ -109,6 +118,20 @@ else:
              ("Put your logo on one for just ninety-nine rand for thirty days.", ('pill', 'Your logo on a tower', 'R99 / 30 days')),
              ("Tap the link and claim your tower!", ('cta', 'CLAIM YOUR', 'TOWER'))]
 
+if WALL2D:
+    WK_IDX = [i for i, b in enumerate(WALL) if _off(b) > -7]
+    if theme == 'timelapse':
+        LINES = [("Here's how the real wall in the app grew this week!", ('realtl', 0.0)),
+                 (f"{len(WK_IDX)} new bricks in just seven days.", ('realtl', 1.0)),
+                 ("Look at all the colours and words you added!", ('wallzoom',)),
+                 ("Thank you to every single builder!", ('headline', 'THANK YOU', 'BUILDERS!')),
+                 ("Next week, add yours too!", ('cta', 'ADD YOURS', 'NEXT WEEK'))]
+    else:
+        LINES.insert(0, ("Here's how the real wall looks this weekend!", ('walltour',)))
+        if theme == 'challenge_result':
+            LETTER_IDX = [i for i, b in enumerate(WALL) if _off(b) >= -WD and isinstance(b[2], str) and len(b[2].strip()) == 1 and b[2].strip().isalpha()]
+            if LETTER_IDX: LINES.insert(4, ("Here are this week's letter bricks, right on the wall.", ('wallfind', LETTER_IDX)))
+
 # ---------------- voice ----------------
 from piper import PiperVoice, SynthesisConfig
 voice = PiperVoice.load(VOICE, config_path=VOICE + '.json')
@@ -173,6 +196,74 @@ for c in ('1_Wall_Aerial', '2_Wall_Flyalong', '3_Wall_PullBack'):
     d = os.path.join(OUT, 'bg_' + c); os.makedirs(d, exist_ok=True)
     if not os.listdir(d): subprocess.check_call(['ffmpeg', '-v', 'error', '-i', os.path.join(KIT, 'clips', c + '.mp4'), '-vf', f'scale={W}:{H}', '-q:v', '4', os.path.join(d, 'f%04d.jpg')])
     CLIPS.append((d, len(os.listdir(d))))
+# ---------------- the real 2D wall (weekend focus) ----------------
+if WALL2D:
+    import wall2d
+    WINFO = wall2d.capture(WALL, total, DT.isoformat(), os.path.join(OUT, 'wall2d.png'))
+    _w = Image.open(os.path.join(OUT, 'wall2d.png')).convert('RGB'); WW, WH = _w.size; PAD = 1000; WBG = (7, 24, 32)
+    WIMG = Image.new('RGB', (WW + 2 * PAD, WH + 2 * PAD), WBG); WIMG.paste(_w, (PAD, PAD)); del _w
+    WRECT = WINFO['rects']; NB = len(WRECT)
+    _nx = WRECT[-1]; NEWEST = (_nx[0] + _nx[2] / 2, _nx[1] + _nx[3] / 2)
+    ZFIT = W / WW   # the whole width of the wall
+def wall_view(cx, cy, z, dark=0.0):
+    bw, bh = W / z, H / z
+    x0 = min(max(cx - bw / 2, -PAD), WW + PAD - bw); y0 = min(max(cy - bh / 2, -PAD), WH + PAD - bh)
+    im = WIMG.resize((W, H), Image.BILINEAR, box=(x0 + PAD, y0 + PAD, x0 + PAD + bw, y0 + PAD + bh)).convert('RGBA')
+    if dark: im.alpha_composite(Image.new('RGBA', (W, H), NAVY + (int(255 * dark),)))
+    return im, (x0, y0, z)
+def to_frame(r, view):
+    x0, y0, z = view; return ((r[0] - x0) * z, (r[1] - y0) * z, (r[0] + r[2] - x0) * z, (r[1] + r[3] - y0) * z)
+def lerp(a, b, u): return a + (b - a) * u
+def smooth(u): u = clamp(u); return u * u * (3 - 2 * u)
+TOP_Y = 420   # where the top of the wall sits in the time-lapse
+def wall_shot(k, spec, lt):
+    kind = spec[0]; d = durs[k] + .4; u = smooth(lt / d)
+    top = (H / 2) / ZFIT   # camera centre that puts the top of the wall at the top of the frame, whole width
+    if kind == 'walltour':
+        return lerp(NEWEST[0], WW / 2, u), lerp(NEWEST[1] + 60, top - 40, u), lerp(1.35, ZFIT, u), 0.0
+    if kind == 'wallzoom':
+        return lerp(420, WW - 420, u), lerp(260, 900, u), 1.05, 0.0
+    if kind == 'realtl':
+        # follow the top of the growing wall, close enough to read the bricks
+        z = .74; base, shown, last = tl_state(spec, lt); ry = WRECT[last][1] if last >= 0 else WH
+        return WW / 2, ry + (H / 2 - TOP_Y) / z, z, 0.0
+    if kind == 'wallfind':
+        # glide from letter to letter, oldest first
+        cs = [(WRECT[i][0] + WRECT[i][2] / 2, WRECT[i][1] + WRECT[i][3] / 2) for i in sorted(spec[1])]
+        q = smooth(lt / d) * (len(cs) - 1); j = min(len(cs) - 2, int(q)) if len(cs) > 1 else 0; f = q - j if len(cs) > 1 else 0
+        a, b = cs[j], cs[min(j + 1, len(cs) - 1)]
+        return lerp(a[0], b[0], f), lerp(a[1], b[1], f) + 120, 0.95, 0.1
+    if kind == 'cta':
+        return WW / 2, lerp(top, top + 500, u), ZFIT * 1.05, .45
+    ph = (k * 0.37) % 1; z = 1.0
+    return WW / 2 + 260 * math.sin(k * 2.1), lerp(WH * (.08 + .5 * ph), WH * (.08 + .5 * ph) + 220, u), z, .38
+def tl_state(spec, lt):
+    span = sum(durs[:2]) + .4; start = spec[1]
+    prog = clamp((start * durs[0] + max(0, lt) + (0 if start == 0 else .4)) / span)
+    base = WK_IDX[0] if WK_IDX else NB; shown = int(round((NB - base) * prog)); return base, shown, base + shown - 1
+def real_scene(img, spec, t, t0, lt, view):
+    kind = spec[0]
+    if kind == 'realtl':
+        base, shown, last = tl_state(spec, lt)
+        d = ImageDraw.Draw(img)
+        if shown < NB - base:
+            ry = WRECT[last][1] if last >= 0 else WH
+            _, fy, _, _ = to_frame([0, ry - 4, 1, 1], view)
+            if fy > 0: d.rectangle([0, 0, W, fy], fill=WBG)
+            for j in range(last + 1, NB):
+                if WRECT[j][1] >= ry - 4: d.rectangle(to_frame([WRECT[j][0] - 4, WRECT[j][1] - 4, WRECT[j][2] + 8, WRECT[j][3] + 8], view), fill=WBG)
+        day = (DT + datetime.timedelta(days=_off(WALL[max(base, last)]))).strftime('%A') if WALL else ''
+        put(img, pill(day.upper(), 60, INK, GOLD, 50, 112), W / 2, 130, 1)
+        put(img, pill(f'+{shown} bricks', 52, INK, MINT, 50, 100), W / 2, 245, 1)
+    elif kind == 'walltour' and lt > 1.0:
+        put(img, pill(f'{total:,} bricks  ·  {s["users"]} builders', 50, INK, MINT, 50, 104), W / 2, 1640, ease_out_back((lt - 1.0) / .3))
+    elif kind == 'wallfind':
+        d = ImageDraw.Draw(img, 'RGBA'); a = .6 + .4 * math.sin(t * 6)
+        for n, i in enumerate(spec[1]):
+            if lt < .25 * n: continue
+            x0, y0, x1, y1 = to_frame(WRECT[i], view)
+            for w, al in ((18, .25), (9, .6), (5, 1)): d.rounded_rectangle([x0 - w, y0 - w, x1 + w, y1 + w], 10 + w, outline=GOLD + (int(255 * al * a),), width=5)
+REAL_KINDS = ('walltour', 'wallzoom', 'wallfind', 'realtl')
 _fc = {}
 def film(ci, i, dark=0.3, blur=0):
     d, n = CLIPS[ci % 3]; i = int(i) % (2 * n - 2); i = i if i < n else 2 * n - 2 - i   # play back and forth
@@ -212,7 +303,7 @@ def qrcard(path):
     return c
 QR = {'main': qrcard(os.path.join(KIT, 'DailyBrick_QR.png')), 'tiktok': qrcard(os.path.join(KIT, 'DailyBrick_QR_TikTok.png'))}
 _cap = {}
-def caption(img, t):
+def caption(img, t, y=850):
     for i, st in enumerate(S[:-1]):
         e = st + durs[i] + .15
         if st <= t < e:
@@ -220,10 +311,10 @@ def caption(img, t):
                 sps = [text_sprite(l, 42, CREAM, shadow=False, medium=True) for l in textwrap.wrap(LINES[i][0], 34)]
                 w = max(x.width for x in sps) + 30; h = sum(x.height - 20 for x in sps) + 34
                 im = Image.new('RGBA', (w, h)); ImageDraw.Draw(im).rounded_rectangle([0, 0, w - 1, h - 1], 24, fill=(0, 0, 0, 160))
-                y = 6
-                for x in sps: im.alpha_composite(x, ((w - x.width) // 2, y - 6)); y += x.height - 20
+                yy = 6
+                for x in sps: im.alpha_composite(x, ((w - x.width) // 2, yy - 6)); yy += x.height - 20
                 _cap[i] = im
-            put(img, _cap[i], W / 2, 850, 1, clamp((t - st) / .1) * clamp((e - t) / .12))
+            put(img, _cap[i], W / 2, y, 1, clamp((t - st) / .1) * clamp((e - t) / .12))
 
 def spec_dur(t0):
     return durs[S.index(t0)] if t0 in S else 2.0
@@ -411,9 +502,14 @@ def scene(img, spec, t, t0, lt, version):
 
 def frame(t, version):
     k = max(0, line_at(t)); spec = LINES[k][1]; t0 = S[k]; lt = t - t0
-    img = film(k, lt * FPS + 20, dark=.45 if spec[0] in ('prize', 'brick', 'pill', 'two', 'rewards') else .3, blur=10 if spec[0] in ('prize', 'two', 'rewards') else 0)
-    shade(img, True); shade(img, False, 900, 200)
-    if SHOW_BRIX: scene(img, spec, t, t0, lt, version)
+    if WALL2D:
+        cx, cy, z, dk = wall_shot(k, spec, lt); img, view = wall_view(cx, cy, z, dk)
+    else:
+        img = film(k, lt * FPS + 20, dark=.45 if spec[0] in ('prize', 'brick', 'pill', 'two', 'rewards') else .3, blur=10 if spec[0] in ('prize', 'two', 'rewards') else 0)
+    shade(img, True, 420 if WALL2D else 760); shade(img, False, 900, 200)
+    if WALL2D and spec[0] in REAL_KINDS:
+        real_scene(img, spec, t, t0, lt, view); caption(img, t, 1480)
+    elif SHOW_BRIX: scene(img, spec, t, t0, lt, version)
     else:
         lay = Image.new('RGBA', (W, H)); scene(lay, spec, t, t0, lt, version); caption(lay, t)
         img.alpha_composite(lay.crop((0, 0, W, H - DY)), (0, DY))
@@ -472,7 +568,7 @@ def sub_button(t):
     sp = text_sprite('SUBSCRIBE', 80, (255, 255, 255), shadow=False); b.alpha_composite(sp, (310 - sp.width // 2, 75 - sp.height // 2))
     return b
 def sub_frame(t):
-    img = film(2, 40 + t * FPS, dark=.4); shade(img, True); shade(img, False, 900, 200)
+    img = wall_view(WW / 2, (H / 2) / ZFIT + 300 + 60 * t, ZFIT * 1.05, .5)[0] if WALL2D else film(2, 40 + t * FPS, dark=.4); shade(img, True); shade(img, False, 900, 200)
     put(img, LOGO.resize((240, 173)), W / 2, 170 + DY, ease_out_back(t / .3))
     tapped = t > SUB_V + SUB_D * .6
     btn = sub_button(t)
@@ -511,7 +607,7 @@ os.replace(yt + '.tmp.mp4', yt)
 HOOK = {'funny': f"😂 We hit {s.get('milestone', 500)} bricks! Here are the 10 funniest words people wrote on the wall. Number 1 is a classic 🏆",
         'challenge': f"🧩 WEEKLY CHALLENGE: this week's secret word is {WEEK_WORD}! Write ONE letter of it on your brick. Can the wall spell it in order by Saturday?",
         'challenge_result': f"🧩 Secret word results: the word was {WEEK_WORD}, and the wall got {spelled(WEEK_WORD, s.get('letters', []))} of {len(WEEK_WORD)} letters in order! New word on Monday.",
-        'timelapse': f"⏩ The Daily Brick wall's week in 15 seconds: {sum(len(d[1]) for d in s.get('week', []))} new bricks in 7 days! Thank you, builders 🧱",
+        'timelapse': f"⏩ The real Daily Brick wall's week in seconds: {sum(len(d[1]) for d in s.get('week', []))} new bricks in 7 days! Thank you, builders 🧱",
         'race': f"🚨 Brick #{nxt:,} is only {left} bricks away, and whoever places it wins a FREE Gold brick + a month of Supporter! 🏆",
         'wall': f"🧱 Wall update: {total:,} bricks from {s['users']} builders, and {s['today']} went up today alone!",
         'invite': "🎁 Invite a friend to Daily Brick and you BOTH get a free Gold brick (up to 20 friends)!",
