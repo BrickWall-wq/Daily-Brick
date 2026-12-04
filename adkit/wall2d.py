@@ -10,8 +10,23 @@ KIT = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(KIT)
 STUB = r"""
 (function () {
   var D = window.__DB_WALL || { bricks: [], total: 0 };
+  // optional demo builder (for filming the app): logged in, with a streak, and placing a brick works offline
+  var U = D.demo ? { id: 'demo-user', email: 'builder@daily-brick.com', user_metadata: { display_name: D.demo.name } } : null;
+  var P = D.demo ? Object.assign({ id: 'demo-user', display_name: D.demo.name, current_streak: 0, longest_streak: 0, last_brick_date: null }, D.demo.profile || {}) : null;
+  var placed = 0;
+  function today() { return new Date().toISOString().slice(0, 10); }
+  function rpc(name, a) {
+    if (name === 'place_brick' && U) {
+      D.bricks.push({ id: D.bricks.length + 1, color: a.p_color, finish: 'plain', message: a.p_message, user_id: U.id, placed_on: today(), biz: false, gift: false, profiles: {} });
+      D.total++; placed++; P.current_streak = (P.current_streak || 0) + 1; P.longest_streak = Math.max(P.longest_streak || 0, P.current_streak); P.last_brick_date = today();
+      return { data: { ok: true }, error: null };
+    }
+    return { data: null, error: null };
+  }
+  window.__dbDemo = { user: U, profile: P };
   function result(table, sel, opts) {
-    if (table === 'bricks' && opts.head) return { data: null, error: null, count: 0 };
+    if (table === 'bricks' && opts.head) return { data: null, error: null, count: placed };
+    if (table === 'profiles' && opts.single && P) return { data: P, error: null };
     if (table === 'bricks' && /color/.test(sel || '')) return { data: D.bricks.slice().reverse(), error: null };
     if (table === 'wall_stats') return { data: { total_bricks: D.total }, error: null };
     return { data: opts.single ? null : [], error: null };
@@ -29,12 +44,12 @@ STUB = r"""
   var chan = new Proxy({}, { get: function (o, k) { return function () { return chan; }; } });
   window.supabase = { createClient: function () { return {
     from: query,
-    rpc: function () { return Promise.resolve({ data: null, error: null }); },
+    rpc: function (n, a) { return Promise.resolve(rpc(n, a || {})); },
     channel: function () { return chan; }, removeChannel: function () {},
     storage: { from: function () { return { getPublicUrl: function () { return { data: { publicUrl: '' } }; }, upload: function () { return Promise.resolve({ error: 'offline' }); } }; } },
     auth: {
-      getSession: function () { return Promise.resolve({ data: { session: null }, error: null }); },
-      getUser: function () { return Promise.resolve({ data: { user: null }, error: null }); },
+      getSession: function () { return Promise.resolve({ data: { session: U ? { user: U } : null }, error: null }); },
+      getUser: function () { return Promise.resolve({ data: { user: U }, error: null }); },
       onAuthStateChange: function () { return { data: { subscription: { unsubscribe: function () {} } } }; },
       signOut: function () { return Promise.resolve({}); }
     }
@@ -44,8 +59,9 @@ STUB = r"""
 
 def _fonts_css(port):
     css = ''
-    for wgt in (400, 500, 600, 700):
-        css += f"@font-face{{font-family:'Figtree';font-weight:{wgt};src:url(http://127.0.0.1:{port}/adkit/fonts/figtree-latin-{wgt}-normal.woff2) format('woff2');}}\n"
+    for fam, file, wgts in (('Figtree', 'figtree', (400, 500, 600, 700)), ('Cinzel', 'cinzel', (500, 700, 800)), ('IBM Plex Mono', 'ibm-plex-mono', (500, 600))):
+        for wgt in wgts:
+            css += f"@font-face{{font-family:'{fam}';font-weight:{wgt};src:url(http://127.0.0.1:{port}/adkit/fonts/{file}-latin-{wgt}-normal.woff2) format('woff2');}}\n"
     return css
 
 def _serve():
@@ -56,44 +72,50 @@ def _serve():
     srv = http.server.ThreadingHTTPServer(('127.0.0.1', port), h); threading.Thread(target=srv.serve_forever, daemon=True).start()
     return port
 
-async def _capture(bricks, total, date, png):
-    from playwright.async_api import async_playwright
-    port = _serve(); base = f'http://127.0.0.1:{port}'
-    day0 = datetime.date.fromisoformat(date)
-    rows = []
+def _rows(bricks, date):
+    day0 = datetime.date.fromisoformat(date); rows = []
     for i, b in enumerate(bricks):
         col, fin, msg, off = b[0], b[1] if len(b) > 1 else None, b[2] if len(b) > 2 else None, b[3] if len(b) > 3 else 0
         cc = b[4] if len(b) > 4 else None
         rows.append({'id': i + 1, 'color': col, 'finish': fin or 'plain', 'message': msg, 'is_premium': False, 'photo_url': None, 'photo_status': None,
                      'user_id': None, 'placed_on': (day0 + datetime.timedelta(days=int(off or 0))).isoformat(), 'biz': False, 'gift': False, 'country': cc,
                      'profiles': {'longest_streak': 0, 'country': cc}})
+    return rows
+
+async def open_app(p, bricks, total, date, viewport=(1100, 1000), scale=2, demo=None, wall_zoom=0, mobile=False):
+    """Opens the real app offline in Playwright p. Returns (browser, page). demo = {'name', 'profile': {...}} logs a demo builder in."""
+    port = _serve(); base = f'http://127.0.0.1:{port}'
     html = open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read()
     # let the kit read where each brick was drawn
     html = html.replace('wallPos = pos;', 'wallPos = pos; window.__dbPos = pos; window.__dbLH = H; window.__dbDrawn = (window.__dbDrawn || 0) + 1;', 1)
-    data = '<script>window.__DB_WALL = ' + json.dumps({'bricks': rows, 'total': total}) + ';</script>'
+    data = '<script>window.__DB_WALL = ' + json.dumps({'bricks': _rows(bricks, date), 'total': total, 'demo': demo}) + ';</script>'
     html = html.replace('<head>', '<head>' + data, 1)
+    if demo: html = html.replace('setTimeout(startPopups, 1500);', '', 1)   # no pop-ups while filming
+    exe = '/usr/bin/google-chrome' if os.path.exists('/usr/bin/google-chrome') else None
+    br = await p.chromium.launch(executable_path=exe, args=['--no-sandbox'])
+    ctx = await br.new_context(viewport={'width': viewport[0], 'height': viewport[1]}, device_scale_factor=scale, is_mobile=mobile, has_touch=mobile)
+    await ctx.add_init_script("try{localStorage.setItem('db_wall_zoom','%d');localStorage.setItem('db_seen_welcome','1')}catch(e){}" % wall_zoom)
+    async def route(r):
+        u = r.request.url
+        if u.startswith(base):
+            path = u[len(base):].split('?')[0]
+            if path in ('/', '/index.html'): return await r.fulfill(status=200, content_type='text/html', body=html)
+            if path.endswith('sw.js'): return await r.fulfill(status=404, body='')
+            return await r.continue_()
+        if 'supabase-js' in u: return await r.fulfill(status=200, content_type='application/javascript', body=STUB)
+        if 'fonts.googleapis.com' in u: return await r.fulfill(status=200, content_type='text/css', body=_fonts_css(port))
+        return await r.abort()
+    await ctx.route('**/*', route)
+    pg = await ctx.new_page()
+    await pg.goto(base + '/', wait_until='domcontentloaded')
+    await pg.wait_for_function('window.__dbDrawn >= 1', timeout=30000)
+    await pg.evaluate('document.fonts.ready'); await pg.wait_for_timeout(1200)
+    return br, pg
+
+async def _capture(bricks, total, date, png):
+    from playwright.async_api import async_playwright
     async with async_playwright() as p:
-        exe = '/usr/bin/google-chrome' if os.path.exists('/usr/bin/google-chrome') else None
-        br = await p.chromium.launch(executable_path=exe, args=['--no-sandbox'])
-        ctx = await br.new_context(viewport={'width': 1100, 'height': 1000}, device_scale_factor=2)
-        await ctx.add_init_script("try{localStorage.setItem('db_wall_zoom','0');localStorage.setItem('db_seen_welcome','1')}catch(e){}")
-        async def route(r):
-            u = r.request.url
-            if u.startswith(base):
-                path = u[len(base):].split('?')[0]
-                if path in ('/', '/index.html'): return await r.fulfill(status=200, content_type='text/html', body=html)
-                if path.endswith('sw.js'): return await r.fulfill(status=404, body='')
-                return await r.continue_()
-            if 'supabase-js' in u: return await r.fulfill(status=200, content_type='application/javascript', body=STUB)
-            if 'fonts.googleapis.com' in u: return await r.fulfill(status=200, content_type='text/css', body=_fonts_css(port))
-            return await r.abort()
-        await ctx.route('**/*', route)
-        pg = await ctx.new_page()
-        await pg.goto(base + '/', wait_until='domcontentloaded')
-        await pg.wait_for_function('window.__dbDrawn >= 1', timeout=30000)
-        await pg.evaluate('document.fonts.ready'); await pg.wait_for_timeout(1200)
-        # redraw once the fonts are in, so the writing on the bricks uses the app's font
-        await pg.evaluate("window.dispatchEvent(new Event('resize'))")
+        br, pg = await open_app(p, bricks, total, date)
         info = await pg.evaluate("""() => {
             var cv = document.getElementById('wall'), n = (window.__DB_WALL.bricks || []).length, pos = window.__dbPos, out = [];
             for (var i = 0; i <= n; i++) { var q = pos(i); out.push([q.x + 2, q.y + 2, 76, 36]); }

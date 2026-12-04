@@ -41,7 +41,8 @@ WALL2D = bool(WALL) and (DT.isoformat() in WALL2D_DAYS or os.environ.get('DB_WAL
 def _off(b): return int(b[3]) if len(b) > 3 and b[3] is not None else 0
 if WALL2D and WD == 6 and not s.get('week'):
     s['week'] = [[(DT + datetime.timedelta(days=o)).strftime('%A'), [b[0] for b in WALL if _off(b) == o]] for o in range(-6, 1)]
-if s.get('funny'): theme = 'funny'                 # once, when a big milestone is reached
+if s.get('video') == 'app': theme = 'app'          # Carel (4 Dec): weekend evening video about the app itself
+elif s.get('funny'): theme = 'funny'                 # once, when a big milestone is reached
 elif FEATURE.get(DT.isoformat()): theme = FEATURE[DT.isoformat()]
 elif WD == 0: theme = 'challenge'                  # Monday: announce the secret word
 elif WD == 5: theme = 'challenge_result'           # Saturday: did the wall spell it?
@@ -49,8 +50,17 @@ elif WD == 6 and s.get('week'): theme = 'timelapse'  # Sunday: the week in a few
 elif left <= 60: theme = 'race'
 else: theme = ['wall', 'invite', 'streak', 'towers', 'race'][day % 5]
 if theme == 'towers' and not s.get('towers_free'): theme = 'wall'
+if theme == 'app' and WALL: WALL2D = True   # the app video stands in front of the real wall
 # each line: (spoken words, scene)
-if theme == 'race':
+APP_WORD = ['HOWZIT', 'LEKKER', 'SHARP', 'YEBO'][day % 4]
+if theme == 'app':
+    LINES = [("Here's how Daily Brick works.", ('phone', 'home', 'HOW IT', 'WORKS')),
+             ("Every day, you get one free brick.", ('phone', 'open', '1 FREE BRICK', 'EVERY DAY')),
+             ("Pick a colour, and write a word on it.", ('phone', 'pick', 'PICK A COLOUR', '+ WRITE A WORD')),
+             ("Tap place, and it lands on the wall. Keep your streak for free rewards!", ('phone', 'place', 'TAP', 'PLACE!')),
+             ("Invite a friend, and you both get a free Gold brick!", ('phone', 'invite', 'INVITE A FRIEND', '= 2 GOLD BRICKS')),
+             ("It's free. Place your first brick today!", ('cta', 'PLACE YOUR', 'FIRST BRICK'))]
+elif theme == 'race':
     LINES = [("Breaking news from the wall!", ('breaking',)),
              (f"We're at {total} bricks.", ('counter', total, 'bricks on the wall!')),
              (f"Only {left} bricks to go until brick number {nxt}!", ('progress', total, nxt)),
@@ -118,7 +128,7 @@ else:
              ("Put your logo on one for just ninety-nine rand for thirty days.", ('pill', 'Your logo on a tower', 'R99 / 30 days')),
              ("Tap the link and claim your tower!", ('cta', 'CLAIM YOUR', 'TOWER'))]
 
-if WALL2D:
+if WALL2D and theme != 'app':
     WK_IDX = [i for i, b in enumerate(WALL) if _off(b) > -7]
     if theme == 'timelapse':
         LINES = [("Here's how the real wall in the app grew this week!", ('realtl', 0.0)),
@@ -264,6 +274,38 @@ def real_scene(img, spec, t, t0, lt, view):
             x0, y0, x1, y1 = to_frame(WRECT[i], view)
             for w, al in ((18, .25), (9, .6), (5, 1)): d.rounded_rectangle([x0 - w, y0 - w, x1 + w, y1 + w], 10 + w, outline=GOLD + (int(255 * al * a),), width=5)
 REAL_KINDS = ('walltour', 'wallzoom', 'wallfind', 'realtl')
+# ---------------- the app on a phone (weekend evening video) ----------------
+if theme == 'app':
+    import appfilm
+    APP = appfilm.film(WALL, total, DT.isoformat(), os.path.join(OUT, 'app'), APP_WORD)
+    PH_H = 1290; PH_W = int(PH_H * APP['size'][0] / APP['size'][1]); PH_TOP = 350; BZ = 18
+    _pm = Image.new('L', (PH_W, PH_H)); ImageDraw.Draw(_pm).rounded_rectangle([0, 0, PH_W - 1, PH_H - 1], 54, fill=255)
+    PHONE = Image.new('RGBA', (PH_W + 2 * BZ, PH_H + 2 * BZ)); _d = ImageDraw.Draw(PHONE)
+    _d.rounded_rectangle([0, 0, PHONE.width - 1, PHONE.height - 1], 72, fill=(16, 18, 22, 255), outline=(90, 96, 104, 255), width=4)
+    _shot = {}
+    def phone_screen(path):
+        if path not in _shot:
+            if len(_shot) > 6: _shot.clear()
+            im = Image.open(path).convert('RGBA').resize((PH_W, PH_H), Image.LANCZOS); im.putalpha(_pm); _shot[path] = im
+        return _shot[path]
+def line_len(k): return (S[k + 1] if k + 1 < len(S) else TOTAL) - S[k]
+def phone_scene(img, k, spec, t, t0, lt):
+    seg = spec[1]; fr = APP['segments'][seg]; T = max(.1, fr[-1][0]); cur = clamp(lt / max(.5, line_len(k) - .1)) * T
+    path = fr[0][1]
+    for ft, fp in fr:
+        if ft <= cur: path = fp
+        else: break
+    x0 = W // 2 - PHONE.width // 2; y0 = PH_TOP - BZ; sc = ease_out_back(clamp(lt / .35)) if k == 0 else 1
+    ph = PHONE.copy(); ph.alpha_composite(phone_screen(path), (BZ, BZ))
+    d = ImageDraw.Draw(ph, 'RGBA')
+    for tt, fx, fy in APP['taps'].get(seg, []):
+        a = cur - tt
+        if -0.35 < a < 0.7:
+            cx, cy = BZ + fx * PH_W, BZ + fy * PH_H
+            if a < 0: r = 34; d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 255, 255, int(150 * (1 + a / .35))))
+            else: r = 34 + 90 * a / .7; d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(255, 255, 255, int(230 * (1 - a / .7))), width=8)
+    put(img, ph, W / 2, y0 + ph.height / 2, sc)
+    slam(img, spec[2], fit(spec[2], 80, 620), CREAM, 150, t, t0); slam(img, spec[3], fit(spec[3], 80, 760), GOLD, 240, t, t0 + .3)
 _fc = {}
 def film(ci, i, dark=0.3, blur=0):
     d, n = CLIPS[ci % 3]; i = int(i) % (2 * n - 2); i = i if i < n else 2 * n - 2 - i   # play back and forth
@@ -509,6 +551,8 @@ def frame(t, version):
     shade(img, True, 420 if WALL2D else 760); shade(img, False, 900, 200)
     if WALL2D and spec[0] in REAL_KINDS:
         real_scene(img, spec, t, t0, lt, view); caption(img, t, 1480)
+    elif spec[0] == 'phone':
+        phone_scene(img, k, spec, t, t0, lt); caption(img, t, 1775)
     elif SHOW_BRIX: scene(img, spec, t, t0, lt, version)
     else:
         lay = Image.new('RGBA', (W, H)); scene(lay, spec, t, t0, lt, version); caption(lay, t)
@@ -534,8 +578,9 @@ if TEST:
     for i, x in enumerate(ts): m.paste(frame(x, 'main').convert('RGB').resize((270, 480)), (i * 270, 0))
     m.save(os.path.join(OUT, 'test.jpg')); print('test frames', theme, S); sys.exit()
 date = s.get('date', 'today')
-render('main', os.path.join(OUT, f'DailyBrick_{date}.mp4'))
-render('tiktok', os.path.join(OUT, f'DailyBrick_{date}_TikTok.mp4'))
+NAME = f'DailyBrick_{date}' + ('_App' if theme == 'app' else '')
+render('main', os.path.join(OUT, f'{NAME}.mp4'))
+render('tiktok', os.path.join(OUT, f'{NAME}_TikTok.mp4'))
 
 # ---------------- YouTube version: the same video plus a short "subscribe" ending ----------------
 SUB_TXT = "Subscribe for the daily wall update!"
@@ -597,8 +642,8 @@ p = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-
                       '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-shortest', sub_mp4], stdin=subprocess.PIPE)
 for f in range(int(SUB_T * FPS)): p.stdin.write(sub_frame(f / FPS).convert('RGB').tobytes())
 p.stdin.close(); p.wait()
-yt = os.path.join(OUT, f'DailyBrick_{date}_YouTube.mp4')
-subprocess.check_call(['ffmpeg', '-y', '-v', 'error', '-i', os.path.join(OUT, f'DailyBrick_{date}.mp4'), '-i', sub_mp4, '-filter_complex',
+yt = os.path.join(OUT, f'{NAME}_YouTube.mp4')
+subprocess.check_call(['ffmpeg', '-y', '-v', 'error', '-i', os.path.join(OUT, f'{NAME}.mp4'), '-i', sub_mp4, '-filter_complex',
     '[0:v][0:a][1:v][1:a]concat=n=2:v=1:a=1[v][a]', '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', yt + '.tmp.mp4'])
 os.replace(yt + '.tmp.mp4', yt)
@@ -614,18 +659,19 @@ HOOK = {'funny': f"😂 We hit {s.get('milestone', 500)} bricks! Here are the 10
         'streak': f"🔥 Our best builder is on a {s['best_streak']}-day streak! 7 days = a Glazed brick, 30 days = a Gold one.",
         'elf': "🧝 An elf is hiding on the Daily Brick wall! Every day he hides behind a different brick. Spot his red hat and tap him first to win a legendary Elf brick. One winner a day!",
         'photo': "📸 Did you know your brick can carry a picture? Add a photo of your pet, family or favourite place to today's brick for just R19, and it stays on the wall for everyone to see!",
+        'app': "📱 How Daily Brick works: one free brick a day. Pick a colour, write a word, tap place, and it's on the wall for everyone to see! Keep a streak going for free rewards, and invite a friend so you BOTH get a free Gold brick.",
         'towers': "🏰 Own a business? Every 70 bricks a new tower goes up, and your logo can be on it for R99 / 30 days."}[theme]
-CTA = {'funny': 'What will you write?', 'challenge': 'Grab a letter!', 'challenge_result': 'Keep building!', 'timelapse': 'Add yours next week!', 'race': 'Will it be you?', 'wall': 'Your free brick for today is waiting.', 'invite': 'Start sharing today!', 'streak': 'Start your streak today, it\'s free!', 'towers': 'Claim your tower before someone else does!', 'photo': 'Put your picture on the wall today!', 'elf': 'Can you find him today?'}[theme]
+CTA = {'app': 'Place your first brick today, it\'s free!', 'funny': 'What will you write?', 'challenge': 'Grab a letter!', 'challenge_result': 'Keep building!', 'timelapse': 'Add yours next week!', 'race': 'Will it be you?', 'wall': 'Your free brick for today is waiting.', 'invite': 'Start sharing today!', 'streak': 'Start your streak today, it\'s free!', 'towers': 'Claim your tower before someone else does!', 'photo': 'Put your picture on the wall today!', 'elf': 'Can you find him today?'}[theme]
 TAGS = '#DailyBrick #SouthAfrica #Mzansi'
 caps = {
  'facebook': f"{HOOK}\n{CTA} 👉 https://{SITE}/?src=fb\n{TAGS}",
  'instagram': f"{HOOK}\n{CTA} 👆 Link in bio\n#DailyBrick #OneBrickADay #SouthAfrica #Mzansi #reels",
  'tiktok': f"{HOOK.split('!')[0]}! 🧱 Scan the QR at the end (free) #DailyBrick #fyp #SouthAfrica #Mzansi #foryou",
  'whatsapp': f"{HOOK} {CTA} It takes 30 seconds 👉 https://{SITE}/?src=wa",
- 'youtube_title': {'funny': "😂 The Funniest Words In Our First 500 Bricks #DailyBrick #Shorts", 'challenge': f"🧩 Can We Spell {WEEK_WORD} With Bricks? #DailyBrick #Shorts", 'challenge_result': f"🧩 Did The Wall Spell {WEEK_WORD}? #DailyBrick #Shorts", 'timelapse': "⏩ One Week Of Building In 15 Seconds #DailyBrick #Shorts", 'race': f"🚨 Brick #{nxt} Is Almost Here! #DailyBrick #Shorts", 'wall': "🧱 Daily Brick Wall Update #DailyBrick #Shorts", 'invite': "🎁 Free Gold Brick For You AND A Friend #DailyBrick #Shorts", 'streak': f"🔥 A {s['best_streak']}-Day Streak! #DailyBrick #Shorts", 'towers': "🏰 Put Your Logo On The Wall #DailyBrick #Shorts", 'photo': "📸 Put Your Photo On A Brick! #DailyBrick #Shorts", 'elf': "🧝 Can You Find The Elf Hiding On Our Wall? #DailyBrick #Shorts"}[theme][:100],
+ 'youtube_title': {'app': "📱 How Daily Brick Works In 20 Seconds #DailyBrick #Shorts", 'funny': "😂 The Funniest Words In Our First 500 Bricks #DailyBrick #Shorts", 'challenge': f"🧩 Can We Spell {WEEK_WORD} With Bricks? #DailyBrick #Shorts", 'challenge_result': f"🧩 Did The Wall Spell {WEEK_WORD}? #DailyBrick #Shorts", 'timelapse': "⏩ One Week Of Building In 15 Seconds #DailyBrick #Shorts", 'race': f"🚨 Brick #{nxt} Is Almost Here! #DailyBrick #Shorts", 'wall': "🧱 Daily Brick Wall Update #DailyBrick #Shorts", 'invite': "🎁 Free Gold Brick For You AND A Friend #DailyBrick #Shorts", 'streak': f"🔥 A {s['best_streak']}-Day Streak! #DailyBrick #Shorts", 'towers': "🏰 Put Your Logo On The Wall #DailyBrick #Shorts", 'photo': "📸 Put Your Photo On A Brick! #DailyBrick #Shorts", 'elf': "🧝 Can You Find The Elf Hiding On Our Wall? #DailyBrick #Shorts"}[theme][:100],
  'youtube_description': f"{HOOK} {CTA} https://{SITE}/?src=yt\n🔔 Subscribe for the daily wall update!\n{TAGS}",
 }
-json.dump({'theme': theme, 'captions': caps, 'main': f'DailyBrick_{date}.mp4', 'tiktok': f'DailyBrick_{date}_TikTok.mp4', 'youtube': f'DailyBrick_{date}_YouTube.mp4'}, open(os.path.join(OUT, 'result.json'), 'w'), ensure_ascii=False, indent=1)
+json.dump({'theme': theme, 'captions': caps, 'main': f'{NAME}.mp4', 'tiktok': f'{NAME}_TikTok.mp4', 'youtube': f'{NAME}_YouTube.mp4'}, open(os.path.join(OUT, 'result.json'), 'w'), ensure_ascii=False, indent=1)
 with open(os.path.join(OUT, 'captions.txt'), 'w') as f:
     f.write(f"Daily Brick video for {date} (theme: {theme})\n\nFACEBOOK\n{caps['facebook']}\n\nINSTAGRAM (link in bio)\n{caps['instagram']}\n\nTIKTOK (post the TikTok version)\n{caps['tiktok']}\nPinned comment: {SITE}\n\nWHATSAPP\n{caps['whatsapp']}\n\nYOUTUBE SHORTS (post the YouTube version)\nTitle: {caps['youtube_title']}\nDescription: {caps['youtube_description']}\n")
 print('done', theme, TOTAL)
