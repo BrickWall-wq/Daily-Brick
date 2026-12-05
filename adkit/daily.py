@@ -35,7 +35,8 @@ FEATURE = {'2026-12-02': 'photo', '2026-12-03': 'elf'}
 # Carel (4 Dec): this weekend's videos should focus on how the real 2D wall in the app looks.
 # With "wall" in stats.json (every brick, oldest first: [color, finish, message, day offset from today, country]),
 # these dates draw the app's own 2D wall and build the video around it. DB_WALL2D=1 forces it on any day.
-WALL2D_DAYS = {'2026-12-05', '2026-12-06'}
+# Carel (5 Dec): keep the real 2D wall for the rest of the week too (the evening run adds "video": "app" on Sun 6, Tue 8 and Fri 11)
+WALL2D_DAYS = {f'2026-12-{d:02d}' for d in range(5, 13)}   # Sat 5 to Sat 12 Dec 2026
 WALL = s.get('wall') or []
 WALL2D = bool(WALL) and (DT.isoformat() in WALL2D_DAYS or os.environ.get('DB_WALL2D') == '1')
 def _off(b): return int(b[3]) if len(b) > 3 and b[3] is not None else 0
