@@ -61,12 +61,15 @@ CURIO = ('mystery', 'hunt', 'zoomout')
 if theme in CURIO: WALL2D = True   # the curiosity videos are built on the real wall
 # words for the curiosity videos: short, curious, harmless words that builders really wrote (no names).
 # stats.json may name one ("mystery": "...", "hunt": "...", "zoomout": "..."); otherwise the kit picks one from this list.
-SAFE_WORDS = ['Windows 7', 'KFC', 'Spring oor', 'Titler', 'Salty', 'Cats', 'Idk', 'Gif', 'Its Finished', 'Bra', 'HO HO HO', 'Happy though',
-              'die wal', 'Cacoa', 'UNC', 'Sad', 'Wisdom', 'Freedom']
+SAFE_WORDS = ['Titler', 'Salty', 'Cats', 'Idk', 'Gif', 'Its Finished', 'HO HO HO', 'Happy though',
+              'Cacoa', 'UNC', 'Sad', 'Wisdom', 'Freedom']
+# Carel (7 Dec): never feature these, even when stats.json names one
+NEVER_WORDS = {'kfc', 'windows 7', 'spring oor', 'die wal', 'spring oor die wal', 'bra'}
 def pick_word(key, shift):
     want = s.get(key)
     order = ([want] if isinstance(want, str) else []) + SAFE_WORDS[shift % len(SAFE_WORDS):] + SAFE_WORDS[:shift % len(SAFE_WORDS)]
     for wd in order:
+        if wd.strip().lower() in NEVER_WORDS: continue
         idx = [i for i, b in enumerate(WALL) if isinstance(b[2], str) and b[2].strip().lower() == wd.strip().lower()]
         if idx: return idx[-1], WALL[idx[-1]][2].strip()
     return len(WALL) - 1, (WALL[-1][2] or '').strip()
