@@ -49,8 +49,37 @@ elif WD == 0: theme = 'challenge'                  # Monday: announce the secret
 elif WD == 5: theme = 'challenge_result'           # Saturday: did the wall spell it?
 elif WD == 6 and s.get('week'): theme = 'timelapse'  # Sunday: the week in a few seconds
 elif left <= 60: theme = 'race'
+elif WALL:
+    # Carel (7 Dec): make people curious instead of explaining the app. Most ordinary days get a curiosity video on the
+    # real wall: a mystery brick, a find-the-word hunt or a zoom-out reveal; every fifth day an invite or tower video.
+    _k = (DT - datetime.date(2026, 12, 7)).days
+    theme = (['invite', 'towers'][(_k // 5) % 2] if _k % 5 == 4 else ['mystery', 'hunt', 'zoomout'][_k % 5 % 3])
 else: theme = ['wall', 'invite', 'streak', 'towers', 'race'][day % 5]
-if theme == 'towers' and not s.get('towers_free'): theme = 'wall'
+if theme == 'towers' and not s.get('towers_free'): theme = 'invite' if WALL else 'wall'
+if os.environ.get('DB_THEME'): theme = os.environ['DB_THEME']   # force a theme (for testing a new one)
+CURIO = ('mystery', 'hunt', 'zoomout')
+if theme in CURIO: WALL2D = True   # the curiosity videos are built on the real wall
+# words for the curiosity videos: short, curious, harmless words that builders really wrote (no names).
+# stats.json may name one ("mystery": "...", "hunt": "...", "zoomout": "..."); otherwise the kit picks one from this list.
+SAFE_WORDS = ['Windows 7', 'KFC', 'Spring oor', 'Titler', 'Salty', 'Cats', 'Idk', 'Gif', 'Its Finished', 'Bra', 'HO HO HO', 'Happy though',
+              'die wal', 'Cacoa', 'UNC', 'Sad', 'Wisdom', 'Freedom']
+def pick_word(key, shift):
+    want = s.get(key)
+    order = ([want] if isinstance(want, str) else []) + SAFE_WORDS[shift % len(SAFE_WORDS):] + SAFE_WORDS[:shift % len(SAFE_WORDS)]
+    for wd in order:
+        idx = [i for i, b in enumerate(WALL) if isinstance(b[2], str) and b[2].strip().lower() == wd.strip().lower()]
+        if idx: return idx[-1], WALL[idx[-1]][2].strip()
+    return len(WALL) - 1, (WALL[-1][2] or '').strip()
+def hexrgb(h):
+    h = (h or '#d9973a').lstrip('#'); return tuple(int(h[k:k + 2], 16) for k in (0, 2, 4))
+def colour_name(h):
+    ref = {'red': (200, 45, 55), 'pink': (207, 133, 133), 'orange': (217, 113, 78), 'golden': (217, 151, 58), 'yellow': (248, 216, 8), 'sandy': (212, 167, 106),
+           'brown': (160, 98, 58), 'green': (60, 130, 80), 'teal': (95, 163, 176), 'grey-blue': (85, 110, 124), 'navy blue': (8, 8, 136), 'white': (238, 241, 244)}
+    c = hexrgb(h); return min(ref, key=lambda n: sum((a - b) ** 2 for a, b in zip(ref[n], c)))
+_k0 = (DT - datetime.date(2026, 12, 7)).days
+if theme in CURIO:
+    CI, CW = pick_word(theme, {'mystery': 0, 'hunt': 7, 'zoomout': 13}[theme] + _k0 * 3)
+    CDAY = (DT + datetime.timedelta(days=_off(WALL[CI]))).strftime('%A'); CCOL = colour_name(WALL[CI][0])
 if theme == 'app' and WALL: WALL2D = True   # the app video stands in front of the real wall
 # each line: (spoken words, scene)
 APP_WORD = ['HOWZIT', 'LEKKER', 'SHARP', 'YEBO'][day % 4]
@@ -123,13 +152,30 @@ elif theme == 'streak':
              ("One brick a day, every day, and the rewards keep coming.", ('rewards',)),
              ("Seven days gets you a Glazed brick, and thirty days a Gold one.", ('headline', '7 days = GLAZED', '30 days = GOLD')),
              ("Start your streak today. It's free!", ('cta', 'START YOUR', 'STREAK'))]
+elif theme == 'mystery':
+    LINES = [(f"Someone wrote this on brick number {CI + 1}.", ('focus', CI, None, f'BRICK #{CI + 1}', 'WHAT DOES IT SAY?')),
+             (f"{CW}. And we still have no idea why.", ('focus', CI, CW, f'BRICK #{CI + 1}', 'NO IDEA WHY')),
+             (f"It's one of {total} bricks, each one written by a stranger, one a day.", ('pullback', CI, f'{total:,} BRICKS', 'ALL STRANGERS')),
+             ("Some are names. Some are jokes. Some are secrets.", ('drift',)),
+             ("What would you write?", ('cta', 'WHAT WOULD', 'YOU WRITE?'))]
+elif theme == 'hunt':
+    LINES = [(f"Somewhere on this wall, someone wrote {CW}.", ('search', CI, 0, CW)),
+             (f"It's hiding among {total} bricks.", ('search', CI, 1, CW)),
+             (f"Here's a clue. It's a {CCOL} brick, and it went up on a {CDAY}.", ('clue', CI, CW)),
+             ("Can you find it? Open the wall and look!", ('cta', 'CAN YOU', 'FIND IT?'))]
+elif theme == 'zoomout':
+    LINES = [("This is one brick.", ('focus', CI, CW, 'THIS IS', 'ONE BRICK')),
+             ("One person. One word. One day.", ('focus', CI, CW, 'ONE PERSON', 'ONE WORD')),
+             (f"Now watch what happens when {s['users']} strangers do it every day.", ('pullback', CI, f"{s['users']} STRANGERS", 'EVERY DAY')),
+             (f"{total} bricks, and counting.", ('drift',)),
+             ("So, where's your brick?", ('cta', "WHERE'S", 'YOUR BRICK?'))]
 else:
     LINES = [("Own a business?", ('headline', 'OWN A', 'BUSINESS?')),
              ("Every seventy bricks, a new tower goes up on the wall.", ('counter', s['towers_built'], 'towers on the wall')),
              ("Put your logo on one for just ninety-nine rand for thirty days.", ('pill', 'Your logo on a tower', 'R99 / 30 days')),
              ("Tap the link and claim your tower!", ('cta', 'CLAIM YOUR', 'TOWER'))]
 
-if WALL2D and theme != 'app':
+if WALL2D and theme not in ('app',) + CURIO:
     WK_IDX = [i for i, b in enumerate(WALL) if _off(b) > -7]
     if theme == 'timelapse':
         LINES = [("Here's how the real wall in the app grew this week!", ('realtl', 0.0)),
@@ -232,6 +278,8 @@ def wall_shot(k, spec, lt):
     top = (H / 2) / ZFIT   # camera centre that puts the top of the wall at the top of the frame, whole width
     if kind == 'walltour':
         return lerp(NEWEST[0], WW / 2, u), lerp(NEWEST[1] + 60, top - 40, u), lerp(1.35, ZFIT, u), 0.0
+    if kind == 'drift':   # a slow pan across the middle of the wall
+        return lerp(WW * .3, WW * .7, u), WH * .5 + lerp(-150, 150, u), .95, .1
     if kind == 'wallzoom':
         return lerp(420, WW - 420, u), lerp(260, 900, u), 1.05, 0.0
     if kind == 'realtl':
@@ -244,6 +292,22 @@ def wall_shot(k, spec, lt):
         q = smooth(lt / d) * (len(cs) - 1); j = min(len(cs) - 2, int(q)) if len(cs) > 1 else 0; f = q - j if len(cs) > 1 else 0
         a, b = cs[j], cs[min(j + 1, len(cs) - 1)]
         return lerp(a[0], b[0], f), lerp(a[1], b[1], f) + 120, 0.95, 0.1
+    if kind in ('focus', 'pullback', 'search', 'clue'):
+        r = WRECT[spec[1]]; bx, by = r[0] + r[2] / 2, r[1] + r[3] / 2
+        if kind == 'focus':   # close on the brick, with room above it for the big words
+            z = 2.5 + .25 * u if spec[2] is None else 2.75 + .15 * u
+            return bx, by - 160 / z, z, .25
+        if kind == 'pullback':   # from the brick out to the whole wall
+            z = math.exp(lerp(math.log(2.9), math.log(ZFIT), u)); f = smooth(clamp(lt / d * 1.3))
+            return lerp(bx, WW / 2, f), lerp(by - 160 / z, WH / 2, f), z, lerp(.25, .2, u)
+        if kind == 'search':     # drift over the wall, away from the answer
+            far = 1 if bx < WW / 2 else 0; x0, x1 = (WW * .78, WW * .22) if far else (WW * .22, WW * .78)
+            y = WH * (.18 if spec[2] == 0 else .55)
+            if abs(y - by) < 500: y = (by + 900) if by + 900 < WH else (by - 900)
+            return lerp(x0, x1, u), y, .9, .15
+        if kind == 'clue':       # the neighbourhood of the answer, without pointing at it
+            ox, oy = 330 * (1 if bx < WW / 2 else -1), 240 * (1 if by < WH / 2 else -1)
+            return bx + ox, by + oy, lerp(.62, .7, u), .12
     if kind == 'cta':
         return WW / 2, lerp(top, top + 500, u), ZFIT * 1.05, .45
     ph = (k * 0.37) % 1; z = 1.0
@@ -274,7 +338,44 @@ def real_scene(img, spec, t, t0, lt, view):
             if lt < .25 * n: continue
             x0, y0, x1, y1 = to_frame(WRECT[i], view)
             for w, al in ((18, .25), (9, .6), (5, 1)): d.rounded_rectangle([x0 - w, y0 - w, x1 + w, y1 + w], 10 + w, outline=GOLD + (int(255 * al * a),), width=5)
-REAL_KINDS = ('walltour', 'wallzoom', 'wallfind', 'realtl')
+    elif kind in ('focus', 'pullback'):
+        i = spec[1]; x0, y0, x1, y1 = to_frame(WRECT[i], view); col = hexrgb(WALL[i][0]); d = ImageDraw.Draw(img, 'RGBA')
+        if kind == 'focus':
+            # a crisp copy of the real brick on top of the wall picture: its word hidden ("?") or shown
+            lab = spec[2] if spec[2] else '?'; bw, bh = int(x1 - x0), int(y1 - y0)
+            dark = sum(col) < 300
+            b = brick_sprite(bw, bh, col, 'plain', seed=i, label=lab, lsize=fit_lab(lab, int(bh * .5), bw * .82))
+            k = ease_out_back(clamp(lt / .3)) if spec[2] and k_first(spec) else 1
+            put(img, b, (x0 + x1) / 2, (y0 + y1) / 2, k)
+            a = .6 + .4 * math.sin(t * 5)
+            for w, al in ((26, .25), (14, .6), (7, 1)): d.rounded_rectangle([x0 - w, y0 - w, x1 + w, y1 + w], 14 + w, outline=GOLD + (int(255 * al * a),), width=6)
+        else:
+            w = max(6, 22 * (1 - smooth(lt / 1.2)))
+            if w > 6.5: d.rounded_rectangle([x0 - w, y0 - w, x1 + w, y1 + w], 12, outline=GOLD + (230,), width=6)
+        a1, a2 = (spec[3], spec[4]) if kind == 'focus' else (spec[2], spec[3])
+        slam(img, a1, fit(a1, 120), CREAM, 330, t, t0); slam(img, a2, fit(a2, 110), GOLD, 480, t, t0 + .35)
+    elif kind == 'search':
+        slam(img, 'FIND THIS WORD' if spec[2] == 0 else 'HIDING AMONG', fit('FIND THIS WORD', 100), CREAM, 300, t, t0)
+        if spec[2] == 0: put(img, pill(f'“{spec[3]}”', fit(spec[3], 110, 820), INK, GOLD, 70, 200), W / 2, 480, ease_out_back((lt - .35) / .3))
+        else: slam(img, f'{total:,} BRICKS', fit(f'{total:,} BRICKS', 130), GOLD, 460, t, t0 + .35)
+        # a magnifying glass sweeping the wall
+        mx, my = W / 2 + 330 * math.sin(t * 1.7), 1080 + 180 * math.sin(t * 2.3); d = ImageDraw.Draw(img, 'RGBA')
+        d.ellipse([mx - 120, my - 120, mx + 120, my + 120], outline=(255, 255, 255, 235), width=14)
+        d.line([(mx + 85, my + 85), (mx + 200, my + 200)], fill=(255, 255, 255, 235), width=26)
+    elif kind == 'clue':
+        slam(img, 'CLUE', 130, CREAM, 300, t, t0)
+        if lt > .5: put(img, pill(f'a {CCOL} brick', 70, INK, MINT, 60, 140), W / 2, 470, ease_out_back((lt - .5) / .3))
+        if lt > 1.4: put(img, pill(f'placed on a {CDAY}', 70, INK, GOLD, 60, 140), W / 2, 640, ease_out_back((lt - 1.4) / .3))
+        # a big pulsing circle over the area where it hides
+        x0, y0, x1, y1 = to_frame(WRECT[spec[1]], view); cx, cy = (x0 + x1) / 2 + 40 * math.sin(spec[1]), (y0 + y1) / 2 + 30 * math.cos(spec[1])
+        r = 330 + 18 * math.sin(t * 5); d = ImageDraw.Draw(img, 'RGBA')
+        for a in range(0, 360, 12): d.arc([cx - r, cy - r, cx + r, cy + r], a, a + 7, fill=GOLD + (230,), width=10)
+def k_first(spec):
+    # the reveal pops only on the first line that shows the word
+    for _, sp in LINES:
+        if sp[0] == 'focus' and sp[2]: return sp is spec
+    return False
+REAL_KINDS = ('walltour', 'wallzoom', 'wallfind', 'realtl', 'drift', 'focus', 'pullback', 'search', 'clue')
 # ---------------- the app on a phone (weekend evening video) ----------------
 if theme == 'app':
     import appfilm
@@ -661,15 +762,18 @@ HOOK = {'funny': f"😂 We hit {s.get('milestone', 500)} bricks! Here are the 10
         'elf': "🧝 An elf is hiding on the Daily Brick wall! Every day he hides behind a different brick. Spot his red hat and tap him first to win a legendary Elf brick. One winner a day!",
         'photo': "📸 Did you know your brick can carry a picture? Add a photo of your pet, family or favourite place to today's brick for just R19, and it stays on the wall for everyone to see!",
         'app': "📱 How Daily Brick works: one free brick a day. Pick a colour, write a word, tap place, and it's on the wall for everyone to see! Keep a streak going for free rewards, and invite a friend so you BOTH get a free Gold brick.",
+        'mystery': f"🤔 Someone wrote “{CW}” on brick #{CI + 1} of the Daily Brick wall… and we still have no idea why. {total:,} bricks, each one written by a stranger." if theme in CURIO else '',
+        'hunt': f"🔎 Somewhere on the Daily Brick wall, someone wrote “{CW}”. It's hiding among {total:,} bricks. Clue: a {CCOL} brick, placed on a {CDAY} 👀" if theme in CURIO else '',
+        'zoomout': f"🧱 This is one brick. One person, one word, one day. Now {s['users']} strangers do it every day, and the wall has {total:,} bricks…" if theme in CURIO else '',
         'towers': "🏰 Own a business? Every 70 bricks a new tower goes up, and your logo can be on it for R99 / 30 days."}[theme]
-CTA = {'app': 'Place your first brick today, it\'s free!', 'funny': 'What will you write?', 'challenge': 'Grab a letter!', 'challenge_result': 'Keep building!', 'timelapse': 'Add yours next week!', 'race': 'Will it be you?', 'wall': 'Your free brick for today is waiting.', 'invite': 'Start sharing today!', 'streak': 'Start your streak today, it\'s free!', 'towers': 'Claim your tower before someone else does!', 'photo': 'Put your picture on the wall today!', 'elf': 'Can you find him today?'}[theme]
+CTA = {'mystery': 'What would you write?', 'hunt': 'Can you find it? Comment when you do!', 'zoomout': "Where's YOUR brick?", 'app': 'Place your first brick today, it\'s free!', 'funny': 'What will you write?', 'challenge': 'Grab a letter!', 'challenge_result': 'Keep building!', 'timelapse': 'Add yours next week!', 'race': 'Will it be you?', 'wall': 'Your free brick for today is waiting.', 'invite': 'Start sharing today!', 'streak': 'Start your streak today, it\'s free!', 'towers': 'Claim your tower before someone else does!', 'photo': 'Put your picture on the wall today!', 'elf': 'Can you find him today?'}[theme]
 TAGS = '#DailyBrick #SouthAfrica #Mzansi'
 caps = {
  'facebook': f"{HOOK}\n{CTA} 👉 https://{SITE}/?src=fb\n{TAGS}",
  'instagram': f"{HOOK}\n{CTA} 👆 Link in bio\n#DailyBrick #OneBrickADay #SouthAfrica #Mzansi #reels",
- 'tiktok': f"{HOOK.split('!')[0]}! 🧱 Scan the QR at the end (free) #DailyBrick #fyp #SouthAfrica #Mzansi #foryou",
+ 'tiktok': f"{(HOOK.split('!')[0] + '!') if '!' in HOOK and theme not in CURIO else HOOK} 🧱 Scan the QR at the end (free) #DailyBrick #fyp #SouthAfrica #Mzansi #foryou",
  'whatsapp': f"{HOOK} {CTA} It takes 30 seconds 👉 https://{SITE}/?src=wa",
- 'youtube_title': {'app': "📱 How Daily Brick Works In 20 Seconds #DailyBrick #Shorts", 'funny': "😂 The Funniest Words In Our First 500 Bricks #DailyBrick #Shorts", 'challenge': f"🧩 Can We Spell {WEEK_WORD} With Bricks? #DailyBrick #Shorts", 'challenge_result': f"🧩 Did The Wall Spell {WEEK_WORD}? #DailyBrick #Shorts", 'timelapse': "⏩ One Week Of Building In 15 Seconds #DailyBrick #Shorts", 'race': f"🚨 Brick #{nxt} Is Almost Here! #DailyBrick #Shorts", 'wall': "🧱 Daily Brick Wall Update #DailyBrick #Shorts", 'invite': "🎁 Free Gold Brick For You AND A Friend #DailyBrick #Shorts", 'streak': f"🔥 A {s['best_streak']}-Day Streak! #DailyBrick #Shorts", 'towers': "🏰 Put Your Logo On The Wall #DailyBrick #Shorts", 'photo': "📸 Put Your Photo On A Brick! #DailyBrick #Shorts", 'elf': "🧝 Can You Find The Elf Hiding On Our Wall? #DailyBrick #Shorts"}[theme][:100],
+ 'youtube_title': {'mystery': f"🤔 Why Would Someone Write “{CW}” On Our Wall? #DailyBrick #Shorts" if theme in CURIO else '', 'hunt': f"🔎 Can You Find “{CW}” Among {total:,} Bricks? #DailyBrick #Shorts" if theme in CURIO else '', 'zoomout': f"🧱 What {s['users']} Strangers Built One Brick At A Time #DailyBrick #Shorts", 'app': "📱 How Daily Brick Works In 20 Seconds #DailyBrick #Shorts", 'funny': "😂 The Funniest Words In Our First 500 Bricks #DailyBrick #Shorts", 'challenge': f"🧩 Can We Spell {WEEK_WORD} With Bricks? #DailyBrick #Shorts", 'challenge_result': f"🧩 Did The Wall Spell {WEEK_WORD}? #DailyBrick #Shorts", 'timelapse': "⏩ One Week Of Building In 15 Seconds #DailyBrick #Shorts", 'race': f"🚨 Brick #{nxt} Is Almost Here! #DailyBrick #Shorts", 'wall': "🧱 Daily Brick Wall Update #DailyBrick #Shorts", 'invite': "🎁 Free Gold Brick For You AND A Friend #DailyBrick #Shorts", 'streak': f"🔥 A {s['best_streak']}-Day Streak! #DailyBrick #Shorts", 'towers': "🏰 Put Your Logo On The Wall #DailyBrick #Shorts", 'photo': "📸 Put Your Photo On A Brick! #DailyBrick #Shorts", 'elf': "🧝 Can You Find The Elf Hiding On Our Wall? #DailyBrick #Shorts"}[theme][:100],
  'youtube_description': f"{HOOK} {CTA} https://{SITE}/?src=yt\n🔔 Subscribe for the daily wall update!\n{TAGS}",
 }
 json.dump({'theme': theme, 'captions': caps, 'main': f'{NAME}.mp4', 'tiktok': f'{NAME}_TikTok.mp4', 'youtube': f'{NAME}_YouTube.mp4'}, open(os.path.join(OUT, 'result.json'), 'w'), ensure_ascii=False, indent=1)
