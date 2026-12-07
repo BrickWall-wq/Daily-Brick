@@ -187,7 +187,7 @@ if WALL2D and theme not in ('app',) + CURIO:
                  ("Thank you to every single builder!", ('headline', 'THANK YOU', 'BUILDERS!')),
                  ("Next week, add yours too!", ('cta', 'ADD YOURS', 'NEXT WEEK'))]
     else:
-        LINES.insert(0, ("Here's how the real wall looks this weekend!", ('walltour',)))
+        LINES.insert(0, ("Here's how the real wall looks this weekend!" if WD >= 5 else "Here's how the real wall looks today!", ('walltour',)))
         if theme == 'challenge_result':
             LETTER_IDX = [i for i, b in enumerate(WALL) if _off(b) >= -WD and isinstance(b[2], str) and len(b[2].strip()) == 1 and b[2].strip().isalpha()]
             if LETTER_IDX: LINES.insert(4, ("Here are this week's letter bricks, right on the wall.", ('wallfind', LETTER_IDX)))
