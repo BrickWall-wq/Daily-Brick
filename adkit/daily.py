@@ -38,7 +38,7 @@ FEATURE = {'2026-12-02': 'photo', '2026-12-03': 'elf'}
 # Carel (5 Dec): keep the real 2D wall for the rest of the week too (the evening run adds "video": "app" on Sun 6, Tue 8 and Fri 11)
 WALL2D_DAYS = {f'2026-12-{d:02d}' for d in range(5, 13)}   # Sat 5 to Sat 12 Dec 2026
 WALL = s.get('wall') or []
-WALL2D = bool(WALL) and (DT.isoformat() in WALL2D_DAYS or os.environ.get('DB_WALL2D') == '1')
+WALL2D = bool(WALL)   # Carel (7 Dec): every day is built on the real 2D wall now (the date list above ended on 12 Dec)
 def _off(b): return int(b[3]) if len(b) > 3 and b[3] is not None else 0
 if WALL2D and WD == 6 and not s.get('week'):
     s['week'] = [[(DT + datetime.timedelta(days=o)).strftime('%A'), [b[0] for b in WALL if _off(b) == o]] for o in range(-6, 1)]
@@ -94,13 +94,13 @@ if theme == 'app':
              ("Invite a friend, and you both get a free Gold brick!", ('phone', 'invite', 'INVITE A FRIEND', '= 2 GOLD BRICKS')),
              ("It's free. Place your first brick today!", ('cta', 'PLACE YOUR', 'FIRST BRICK'))]
 elif theme == 'race':
-    LINES = [("Breaking news from the wall!", ('breaking',)),
+    LINES = [(f"Someone is about to win brick number {nxt}.", ('breaking',)),
              (f"We're at {total} bricks.", ('counter', total, 'bricks on the wall!')),
              (f"Only {left} bricks to go until brick number {nxt}!", ('progress', total, nxt)),
              ("Whoever places it wins a free Gold brick, and a month of Supporter.", ('prize', nxt)),
              ("Will it be you? Place yours now!", ('cta', 'WILL IT BE', 'YOU?'))]
 elif theme == 'wall':
-    LINES = [("Hey, it's Brix with your wall update!" if SHOW_BRIX else "Here's your Daily Brick wall update!", ('headline', 'WALL', 'UPDATE')),
+    LINES = [(f"{s['today']} strangers wrote on this wall today." if s['today'] >= 5 else f"{total} strangers' words, on one wall.", ('headline', 'WRITTEN BY', 'STRANGERS')),
              (f"The wall now has {total} bricks, from {s['users']} builders.", ('counter', total, f"bricks from {s['users']} builders")),
              (f"Today alone, {s['today']} new bricks went up.", ('counter', s['today'], 'new bricks today!')) if s['today'] >= 10 else
              (f"Our best builder is on a {s['best_streak']}-day streak!", ('streak', s['best_streak'])),
@@ -120,14 +120,14 @@ elif theme == 'funny':
              (f"{fw[9]}! A true classic.", ('reveal', fw[9], 0)),
              ("What will you write? Add your brick!", ('cta', 'WHAT WILL', 'YOU WRITE?'))]
 elif theme == 'challenge':
-    LINES = [("It's challenge time on the wall!", ('headline', 'WEEKLY', 'CHALLENGE')),
+    LINES = [(f"Can {s['users']} strangers spell one secret word, one brick at a time?", ('headline', 'SECRET WORD', 'CHALLENGE')),
              (f"This week's secret word is {WEEK_WORD.capitalize()}.", ('letters', WEEK_WORD, None)),
              ("Write just one letter of it on your brick.", ('brick', WEEK_WORD[0], CORAL)),
              ("Can we spell it in order by Saturday?", ('letters', WEEK_WORD, 0)),
              ("Grab a letter and place your brick!", ('cta', 'GRAB A', 'LETTER!'))]
 elif theme == 'challenge_result':
     got = spelled(WEEK_WORD, s.get('letters', [])); done = got >= len(WEEK_WORD)
-    LINES = [("Did the wall spell this week's secret word?", ('headline', 'SECRET WORD', 'RESULTS')),
+    LINES = [(f"{s['users']} strangers tried to spell one secret word. Did they do it?", ('headline', 'DID THEY', 'DO IT?')),
              (f"The word was {WEEK_WORD.capitalize()}.", ('letters', WEEK_WORD, None)),
              (("You did it! The wall spelled it in order!" if done else f"We got {got} of the {len(WEEK_WORD)} letters in order!"), ('letters', WEEK_WORD, got)),
              ("A new secret word drops on Monday.", ('headline', 'NEW WORD', 'ON MONDAY')),
@@ -181,13 +181,14 @@ else:
 if WALL2D and theme not in ('app',) + CURIO:
     WK_IDX = [i for i, b in enumerate(WALL) if _off(b) > -7]
     if theme == 'timelapse':
-        LINES = [("Here's how the real wall in the app grew this week!", ('realtl', 0.0)),
-                 (f"{len(WK_IDX)} new bricks in just seven days.", ('realtl', 1.0)),
+        LINES = [(f"{len(WK_IDX)} bricks. Seven days. Watch this.", ('realtl', 0.0)),
+                 ("Every one of them was placed by hand, one a day.", ('realtl', 1.0)),
                  ("Look at all the colours and words you added!", ('wallzoom',)),
                  ("Thank you to every single builder!", ('headline', 'THANK YOU', 'BUILDERS!')),
                  ("Next week, add yours too!", ('cta', 'ADD YOURS', 'NEXT WEEK'))]
     else:
-        LINES.insert(0, ("Here's how the real wall looks this weekend!" if WD >= 5 else "Here's how the real wall looks today!", ('walltour',)))
+        # Carel (8 Dec): the theme's own hook comes first; the real-wall tour follows as the second line
+        LINES.insert(1, ("This is the real wall, live in the app.", ('walltour',)))
         if theme == 'challenge_result':
             LETTER_IDX = [i for i, b in enumerate(WALL) if _off(b) >= -WD and isinstance(b[2], str) and len(b[2].strip()) == 1 and b[2].strip().isalpha()]
             if LETTER_IDX: LINES.insert(4, ("Here are this week's letter bricks, right on the wall.", ('wallfind', LETTER_IDX)))
@@ -201,7 +202,8 @@ for i, (txt, _) in enumerate(LINES):
     with wave.open(fn, 'wb') as w: voice.synthesize_wav(txt, w, syn_config=SynthesisConfig(length_scale=0.92, noise_scale=0.62, noise_w_scale=0.75))
     durs.append(float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', fn])))
 S = []; t = 0.0
-for i, d in enumerate(durs): t += 0.5 if i == 0 else 0.4; S.append(round(t, 3)); t += d
+# Carel (8 Dec): views fell, so the voice and text start in the very first frame (was 0.5 s of nothing)
+for i, d in enumerate(durs): t += 0.05 if i == 0 else 0.4; S.append(round(t, 3)); t += d
 TOTAL = round(t + 2.6, 2)
 json.dump({'starts': S, 'durs': durs, 'texts': [l[0] for l in LINES], 'total': TOTAL, 'theme': theme}, open(os.path.join(OUT, 'timeline.json'), 'w'))
 subprocess.check_call([sys.executable, os.path.join(KIT, 'music.py'), OUT, str(TOTAL)])
