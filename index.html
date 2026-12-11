@@ -545,6 +545,15 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
             <p class="note" id="towerPickNote"></p>
             <label class="label" for="bizNameIn" id="bizNameLabel">Business name</label>
             <input type="text" id="bizNameIn" maxlength="24" placeholder="Your business name" autocomplete="organization">
+            <div class="form" id="bizBuyExtra">
+              <span class="label">Logo</span>
+              <div class="logo-box"><img id="buyLogoImg" alt="Your logo" hidden><span class="note" id="buyLogoStatus">No logo chosen yet.</span></div>
+              <label class="opt" for="buyLogo"><span id="buyLogoText">Choose a logo picture</span><span class="price">Included</span></label>
+              <input type="file" id="buyLogo" accept="image/*" class="sr">
+              <label class="label" for="buyWeb">Website (optional)</label>
+              <input type="text" id="buyWeb" maxlength="200" placeholder="yourbusiness.co.za" autocomplete="url" inputmode="url">
+              <p class="note">Your logo and website are added straight after payment. We check them before everyone can see them.</p>
+            </div>
             <label class="label" for="bbLine">Billboard line (optional, for tower + billboard)</label>
             <input type="text" id="bbLine" maxlength="40" placeholder="Fresh coffee on the N1">
             <p class="ok" id="bbMine" hidden></p>
@@ -1858,8 +1867,8 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   var PAID_MSG = {
     extras: function (i) { return i.hadPhoto ? 'Thank you! Everyone will see your photo once it is approved.' : i.wasPlaced ? 'Your brick is upgraded. Thank you!' : 'Your special brick is on the wall. Thank you!'; },
     business: function () { return 'Business plan active for 30 days!'; },
-    tower: function (i) { return 'Your tower is sponsored for 30 days! Add your logo and website below.'; },
-    package: function () { return 'Your tower and billboard are live for 30 days! Add your logo and website below so they show on both.'; },
+    tower: function (i) { return i.saved ? 'Your tower is sponsored for 30 days! Your logo and website are saved and show once approved.' : 'Your tower is sponsored for 30 days! Add your logo and website below.'; },
+    package: function (i) { return i.saved ? 'Your tower and billboard are live for 30 days! Your logo and website are saved and show on both once approved.' : 'Your tower and billboard are live for 30 days! Add your logo and website below so they show on both.'; },
     supporter: function () { return 'You\'re a supporter for 30 days! All finishes are included. Thank you.'; },
     freeze: function () { return 'Streak freeze added. Your streak is safer now.'; }
   };
@@ -1870,7 +1879,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     try { history.replaceState(null, '', location.pathname); } catch (e) {}
     var info = {}; try { info = JSON.parse(localStorage.getItem('db_pay') || '{}') || {}; } catch (e) {}
     lsSet('db_pay', null);
-    if (m[1] !== 'paid') { toast(m[1] === 'paycancel' ? 'Payment cancelled. Nothing was charged.' : 'The payment didn\'t go through. Nothing was charged, so you can try again.'); return; }
+    if (m[1] !== 'paid') { lsSet('db_biz_pend', null); toast(m[1] === 'paycancel' ? 'Payment cancelled. Nothing was charged.' : 'The payment didn\'t go through. Nothing was charged, so you can try again.'); return; }
     toast('Payment received. Adding it to your account…');
     var res = null;
     for (var i = 0; i < 6 && !(res && res.ok); i++) {
@@ -1887,6 +1896,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
       $('giftForm').hidden = true; $('giftDone').hidden = false; $('giftSheet').hidden = false; confetti();
       return;
     }
+    if (kind === 'tower' || kind === 'package') info.saved = await applyBizPending();
     show(kind === 'extras' ? 'wall' : 'plans');
     var msg = (PAID_MSG[kind] || PAID_MSG.extras)(info);
     if (kind === 'extras') celebrate(msg); else { confetti(); toast(msg); }
@@ -1980,13 +1990,77 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     if (!pickTower) { toast('Pick a tower first.'); return; }
     var name = (bizAccess() && profile && profile.business_name) || $('bizNameIn').value.trim();
     if (!name) { toast('Enter your business name first.'); $('bizNameIn').focus(); return; }
+    if (!saveBizPending(name)) return;
     startPay({ action: 'package', tower_no: pickTower, business_name: name, line: $('bbLine').value.trim() }, { kind: 'package', tower: pickTower });
   });
+  /* logo and website chosen before payment (Carel, 11 Dec): kept in this browser and saved to the profile as soon as the
+     payment clears, so a business sets everything up in one go. The details form below still works after payment. */
+  var buyLogoData = null;
+  function shrinkLogo(file, done) {
+    if (!/^image\//.test(file.type)) { toast('Choose an image file, like a JPG or PNG.'); return; }
+    var url = URL.createObjectURL(file), im = new Image();
+    im.onload = function () {
+      var W = 300, H = 150, c = document.createElement('canvas'); c.width = W; c.height = H; var x = c.getContext('2d');
+      x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H);
+      var s = Math.min(W / im.naturalWidth, H / im.naturalHeight);
+      x.drawImage(im, (W - im.naturalWidth * s) / 2, (H - im.naturalHeight * s) / 2, im.naturalWidth * s, im.naturalHeight * s);
+      URL.revokeObjectURL(url);
+      var data = c.toDataURL('image/jpeg', .9);
+      c.toBlob(function (b) { done(data, b); }, 'image/jpeg', .9);
+    };
+    im.onerror = function () { URL.revokeObjectURL(url); toast('That image could not be opened. Try another one.'); };
+    im.src = url;
+  }
+  $('buyLogo').addEventListener('change', function (e) {
+    var file = e.target.files && e.target.files[0]; if (!file) return;
+    shrinkLogo(file, function (data) {
+      buyLogoData = data; $('buyLogoImg').src = data; $('buyLogoImg').hidden = false;
+      $('buyLogoStatus').textContent = 'Logo chosen. It is added after payment.';
+      $('buyLogoText').textContent = 'Logo chosen · tap to change';
+    });
+    e.target.value = '';
+  });
+  function webLooksOk(w) { return !w || /^(https?:\/\/)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}(:[0-9]{1,5})?([\/?#]\S*)?$/i.test(w); }
+  function saveBizPending(name) {
+    if (bizAccess()) return true;   // already a sponsor: logo and website are edited in the details form
+    var web = $('buyWeb').value.trim();
+    if (!webLooksOk(web)) { toast('That website address does not look right. Try something like yourbusiness.co.za'); $('buyWeb').focus(); return false; }
+    lsSet('db_biz_pend', (buyLogoData || web) ? JSON.stringify({ name: name, logo: buyLogoData, web: web, at: Date.now() }) : null);
+    return true;
+  }
+  var bizPendRun = null;
+  function bizPendingWaiting() { try { return !!localStorage.getItem('db_biz_pend'); } catch (e) { return false; } }
+  function applyBizPending() {   // one run at a time; a second caller shares the running one
+    if (!bizPendRun) bizPendRun = applyBizPendingNow().finally(function () { bizPendRun = null; });
+    return bizPendRun;
+  }
+  async function applyBizPendingNow() {
+    var p = null; try { p = JSON.parse(localStorage.getItem('db_biz_pend') || 'null'); } catch (e) {}
+    if (!p || !user) return false;
+    if (!p.at || Date.now() - p.at > 3 * 864e5) { lsSet('db_biz_pend', null); return false; }
+    if (!bizAccess()) return false;   // payment not added yet: try again on the next profile load
+    try {
+      var path = null;
+      if (p.logo) {
+        var blob = await (await fetch(p.logo)).blob();
+        path = user.id + '/logo-' + crypto.randomUUID() + '.jpg';
+        var up = await sb.storage.from('brick-photos').upload(path, blob, { contentType: 'image/jpeg' });
+        if (up.error) path = null;
+      }
+      var r = await sb.rpc('set_business_profile', { p_name: (profile && profile.business_name) || p.name, p_logo_path: path });
+      if (!r.error && p.web) r = await sb.rpc('set_business_website', { p_url: p.web });
+      if (r.error || (p.logo && !path)) { lsSet('db_biz_pend', null); toast('Your payment went through, but your logo or website could not be saved. Please add them below.'); return false; }
+      lsSet('db_biz_pend', null);
+      await loadProfile();
+      return true;
+    } catch (e) { return false; }
+  }
   $('bizBuyBtn').addEventListener('click', function () {
     if (!user) { show('me'); toast('Create an account or log in first.'); return; }
     if (!pickTower) { toast('Pick a tower first.'); return; }
     var name = (bizAccess() && profile && profile.business_name) || $('bizNameIn').value.trim();
     if (!name) { toast('Enter your business name first.'); $('bizNameIn').focus(); return; }
+    if (!saveBizPending(name)) return;
     startPay({ action: 'tower', tower_no: pickTower, business_name: name }, { kind: 'tower', tower: pickTower });
   });
   /* ---- monthly subscriptions: status, cancel and update card ---- */
@@ -2038,7 +2112,9 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     renderTowerPick(); renderBillboardPlan();
     var active = !!profile && bizAccess();
     $('bizManage').hidden = !active;
+    $('bizBuyExtra').hidden = active;
     if (!active) return;
+    if (bizPendingWaiting()) applyBizPending();   // details chosen before a payment that was added later
     var mt = myTowers();
     var mb = myBillboard();
     $('bizActive').textContent = !mt.length && mb ? 'Your billboard is on the wall until ' + longDate(mb.until) + '. Add your logo and website here and they show on it once approved.'
