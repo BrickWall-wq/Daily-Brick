@@ -328,7 +328,19 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
 .elfcard h3 { color: #7fe39c; }
 .race .racebar { height: 12px; border-radius: 6px; background: var(--night); overflow: hidden; border: 1px solid var(--line); margin: 6px 0; }
 .race .racebar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--mint), var(--coral)); transition: width .8s; }
-#giftTo, #giftNote, #giftLink, #annTitle, #annBody, #annBtn, #annLink, #annAction { width: 100%; min-height: 48px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--night); color: var(--ink); font: inherit; }
+.chal + .chal { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.chal h3 { margin: 0; }
+.chal .tug { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--night); border: 1px solid var(--line); margin: 10px 0 6px; }
+.chal .tug i { display: block; height: 100%; transition: width .8s; }
+.chal .tug .ta { background: var(--mint); } .chal .tug .tb { background: var(--coral); }
+.chal .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 14px; }
+.chal .sides div:last-child { text-align: right; }
+.chal .sides b { display: block; font-size: 22px; } .chal .sides .sa b { color: var(--mint); } .chal .sides .sb b { color: var(--coral); }
+.chal .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.chal .btns .btn { min-height: 44px; font-size: 14px; }
+.ochal { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.ochal .invite-link { margin: 4px 0; }
+#chA, #chB, #chDays, #chPrize, #giftTo, #giftNote, #giftLink, #annTitle, #annBody, #annBtn, #annLink, #annAction { width: 100%; min-height: 48px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--night); color: var(--ink); font: inherit; }
 #annBody { min-height: 80px; resize: vertical; }
 .check { display: flex; gap: 10px; align-items: center; font-size: 15px; } .check input { width: 22px; height: 22px; }
 .pop { position: fixed; inset: 0; z-index: 78; background: rgba(5, 14, 20, .78); display: grid; place-items: center; padding: 20px 16px; }
@@ -422,6 +434,11 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
       <div class="racebar"><i id="raceFill"></i></div>
       <p class="note" id="raceText">Whoever places brick #1,000 wins a free Gold brick and a month of Supporter.</p>
       <p class="note" id="raceWinner" hidden></p>
+    </div>
+
+    <div class="card chalcard" id="chalCard" hidden aria-label="Business challenges">
+      <span class="label">&#x2694;&#xfe0f; Business challenge</span>
+      <div id="chalList"></div>
     </div>
 
     <div class="card elfcard" id="elfCard" hidden>
@@ -734,6 +751,16 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
         <label class="check"><input type="checkbox" id="annOn"> Show this pop-up now</label>
         <button class="btn ghost" type="button" id="annSave">Save announcement</button>
       </div>
+      <div class="rewards" id="ochBox">
+        <div class="row"><h3>Business challenges</h3><span class="tag" id="ochTag">None</span></div>
+        <p class="note">Two businesses challenge each other. Each side gets its own link to share; people who open it build for that side. A side gets a point for every day one of its people places a brick (one per person per day, so buying bricks doesn't help). The challenge shows on the wall for everyone.</p>
+        <label class="label" for="chA">Business 1</label><input type="text" id="chA" maxlength="40" placeholder="e.g. Joe's Coffee">
+        <label class="label" for="chB">Business 2</label><input type="text" id="chB" maxlength="40" placeholder="e.g. Bean There">
+        <label class="label" for="chDays">How many days</label><input type="number" id="chDays" min="1" max="60" value="7">
+        <label class="label" for="chPrize">Prize (shown in the app)</label><input type="text" id="chPrize" maxlength="160" value="The winner gets a billboard on the wall free for 30 days.">
+        <button class="btn ghost" type="button" id="chCreate">Start the challenge</button>
+        <div id="ochList"></div>
+      </div>
       <div class="tiles" id="oTiles"></div>
       <div class="chartbox">
         <div class="row"><h3>Builders per day</h3><span class="note">Last 14 days</span></div>
@@ -963,6 +990,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     render(); renderBiz();
     if (profile && profile.is_admin && !$('tab-me').hidden) { loadPending(); loadOwner(); }
     claimOAuthInvite();
+    joinPendingTeam();
   }
 
   /* ---- drawing ---- */
@@ -1806,6 +1834,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     if (/WhatsApp/i.test(ua) || /whatsapp/i.test(rf)) return 'whatsapp';
     if (/[?&]ref=/.test(location.search)) return 'invite';
     if (/[?&]gift=/.test(location.search)) return 'gift';
+    if (/[?&]team=/.test(location.search)) return 'challenge';
     if (/google\./i.test(rf)) return 'google';
     return rf && rf.indexOf(location.host) < 0 ? 'other' : 'direct';
   }
@@ -2304,6 +2333,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   async function loadOwner() {
     if (!profile || !profile.is_admin) { $('ownerPanel').hidden = true; return; }
     $('ownerPanel').hidden = false;
+    loadOwnerChallenges();
     var r = await sb.rpc('owner_stats');
     if (r.error || !r.data) { $('oUpdated').textContent = friendly(r.error ? r.error.message : 'Could not load the numbers.'); return; }
     var s = r.data, inc = s.income || {};
@@ -2958,12 +2988,150 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   if (isIOS) showInstall(true);
   if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').catch(function () {}); });
 
+  /* ---- business challenges: two businesses, two links, most brick-days wins ---- */
+  var chalData = [];
+  (function () {
+    var m = location.search.match(/[?&]team=([a-z0-9-]{1,40})/i);
+    if (!m) return;
+    lsSet('db_team', m[1].toLowerCase());
+    try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
+  })();
+  function teamLink(slug) { return location.origin + '/?team=' + slug; }
+  function daysLeft(iso) { var ms = new Date(iso) - new Date(); return ms <= 0 ? 0 : Math.ceil(ms / 864e5); }
+  async function loadChallenges() {
+    var r; try { r = await sb.rpc('challenge_board'); } catch (e) { return; }
+    if (!r || r.error) return;
+    chalData = r.data || []; renderChallenges();
+  }
+  function renderChallenges() {
+    var box = $('chalList'); box.textContent = '';
+    $('chalCard').hidden = !chalData.length;
+    chalData.forEach(function (c) {
+      var d = document.createElement('div'); d.className = 'chal';
+      var a = c.score_a || 0, b = c.score_b || 0, sum = a + b, pa = sum ? a / sum * 100 : 50;
+      var left = daysLeft(c.ends_at);
+      var head = document.createElement('div'); head.className = 'row';
+      var h = document.createElement('h3'); h.textContent = c.name_a + ' vs ' + c.name_b;
+      var tag = document.createElement('span'); tag.className = 'tag';
+      tag.textContent = c.ended ? 'Finished' : left <= 1 ? 'Last day' : left + ' days left';
+      head.appendChild(h); head.appendChild(tag); d.appendChild(head);
+      var tug = document.createElement('div'); tug.className = 'tug';
+      tug.innerHTML = '<i class="ta"></i><i class="tb"></i>';
+      tug.children[0].style.width = pa + '%'; tug.children[1].style.width = (100 - pa) + '%';
+      d.appendChild(tug);
+      var sides = document.createElement('div'); sides.className = 'sides';
+      [['a', c.name_a, a, c.people_a], ['b', c.name_b, b, c.people_b]].forEach(function (x) {
+        var e = document.createElement('div'); e.className = 's' + x[0];
+        var n = document.createElement('b'); n.textContent = fmt(x[2]);
+        e.appendChild(n); e.appendChild(document.createTextNode((c.mine === x[0] ? 'You & ' : '') + x[1] + ' · ' + plural(x[3], 'builder')));
+        sides.appendChild(e);
+      });
+      d.appendChild(sides);
+      var note = document.createElement('p'); note.className = 'note';
+      if (c.ended) {
+        note.textContent = a === b ? '🤝 It ended in a draw!' : '🏆 ' + (a > b ? c.name_a : c.name_b) + ' won' + (c.prize ? '. ' + c.prize : '!');
+      } else {
+        note.textContent = 'Every day one of your team places a brick = 1 point. ' + (c.prize || '');
+      }
+      d.appendChild(note);
+      if (!c.ended) {
+        var btns = document.createElement('div'); btns.className = 'btns';
+        if (c.mine) {
+          var slug = c.mine === 'a' ? c.slug_a : c.slug_b, nm = c.mine === 'a' ? c.name_a : c.name_b, other = c.mine === 'a' ? c.name_b : c.name_a;
+          var go = document.createElement('button'); go.className = 'btn'; go.type = 'button';
+          go.textContent = placedToday() ? 'Today’s point is in ✔' : 'Place today’s brick';
+          go.disabled = placedToday(); go.addEventListener('click', function () { show('place'); });
+          var sh = document.createElement('button'); sh.className = 'btn ghost'; sh.type = 'button'; sh.textContent = 'Get people on ' + nm;
+          sh.addEventListener('click', function () { shareTeam(slug, nm, other); });
+          btns.appendChild(go); btns.appendChild(sh);
+        } else {
+          var inv = lsGet('db_team'), invSide = inv === c.slug_a ? 'a' : inv === c.slug_b ? 'b' : '';
+          if (invSide) {
+            var iv = document.createElement('p'); iv.className = 'note'; iv.style.color = 'var(--ink)';
+            iv.textContent = '👋 You were invited to build for ' + (invSide === 'a' ? c.name_a : c.name_b) + '. Join, then place a brick every day to score for them.';
+            d.appendChild(iv);
+          }
+          [['a', c.slug_a, c.name_a], ['b', c.slug_b, c.name_b]].forEach(function (x) {
+            var bt = document.createElement('button'); bt.className = 'btn' + ((invSide ? x[0] !== invSide : x[0] === 'b') ? ' ghost' : ''); bt.type = 'button';
+            bt.textContent = 'Build for ' + x[2];
+            bt.addEventListener('click', function () { joinTeam(x[1], x[2]); });
+            btns.appendChild(bt);
+          });
+        }
+        d.appendChild(btns);
+      }
+      box.appendChild(d);
+    });
+  }
+  async function shareTeam(slug, name, other) {
+    var url = teamLink(slug), text = 'Help ' + name + ' beat ' + other + ' on Daily Brick! Place one free brick a day for our team:';
+    if (navigator.share) { try { await navigator.share({ title: 'Daily Brick challenge', text: text, url: url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+    copyText(url);
+  }
+  async function joinTeam(slug, name) {
+    if (!user) {
+      lsSet('db_team', slug); show('me');
+      toast('Create your free account (or log in) and you’ll build for ' + name + '.');
+      return;
+    }
+    var r = await sb.rpc('challenge_join', { p_slug: slug });
+    if (r.error) { toast(friendly(r.error.message)); return; }
+    var j = r.data || {};
+    toast(j.switched ? 'You’re already building for ' + j.name + ' in this challenge.' : 'You’re building for ' + j.name + '! Every day you place a brick = 1 point.');
+    loadChallenges();
+  }
+  async function joinPendingTeam() {
+    var slug = lsGet('db_team'); if (!slug || !user || joinPendingTeam.busy) return;
+    joinPendingTeam.busy = true; lsSet('db_team', null);
+    var r = await sb.rpc('challenge_join', { p_slug: slug });
+    joinPendingTeam.busy = false;
+    if (r.error) { if (!/ended|not valid/i.test(r.error.message)) lsSet('db_team', slug); return; }
+    var j = r.data || {};
+    toast(j.switched ? 'You’re already building for ' + j.name + ' in this challenge.' : 'You’re building for ' + j.name + '! Place a brick every day to score for your team.');
+    loadChallenges();
+  }
+
+  /* owner: start and stop challenges */
+  async function loadOwnerChallenges() {
+    var r = await sb.rpc('challenge_board'); if (r.error) return;
+    var list = (r.data || []).filter(function (c) { return !c.ended; }), box = $('ochList'); box.textContent = '';
+    $('ochTag').textContent = list.length ? list.length + ' running' : 'None';
+    list.forEach(function (c) {
+      var d = document.createElement('div'); d.className = 'ochal';
+      var t = document.createElement('b'); t.textContent = c.name_a + ' ' + (c.score_a || 0) + ' – ' + (c.score_b || 0) + ' ' + c.name_b + ' (' + daysLeft(c.ends_at) + ' days left)';
+      d.appendChild(t);
+      [[c.name_a, c.slug_a], [c.name_b, c.slug_b]].forEach(function (x) {
+        var l = document.createElement('div'); l.className = 'invite-link'; l.textContent = x[0] + ': ' + teamLink(x[1]);
+        l.addEventListener('click', function () { copyText(teamLink(x[1])); });
+        d.appendChild(l);
+      });
+      var stop = document.createElement('button'); stop.className = 'linkbtn'; stop.type = 'button'; stop.textContent = 'Take this challenge down';
+      stop.addEventListener('click', async function () {
+        if (!confirm('Take down ' + c.name_a + ' vs ' + c.name_b + '? It disappears from the app.')) return;
+        var q = await sb.rpc('challenge_remove', { p_id: c.id });
+        if (q.error) { toast(friendly(q.error.message)); return; }
+        loadOwnerChallenges(); loadChallenges();
+      });
+      d.appendChild(stop); box.appendChild(d);
+    });
+  }
+  $('chCreate').addEventListener('click', async function () {
+    var btn = $('chCreate'); btn.disabled = true;
+    var r = await sb.rpc('challenge_create', { p_name_a: $('chA').value, p_name_b: $('chB').value, p_days: parseInt($('chDays').value, 10) || 7, p_prize: $('chPrize').value });
+    btn.disabled = false;
+    if (r.error) { toast(friendly(r.error.message)); return; }
+    $('chA').value = ''; $('chB').value = '';
+    toast('Challenge started! Tap a link below to copy it and send it to that business.');
+    loadOwnerChallenges(); loadChallenges();
+  });
+
 
   /* ---- race to the next milestone brick (#1,000, #5,000, ...) ---- */
   var raceData = null;
   function prevMilestone(next) { var list = [0, 100, 250, 500, 1000, 5000, 10000, 25000, 50000]; var p = 0; list.forEach(function (m) { if (m < next) p = m; }); if (next > 100000) p = next - 100000; return p; }
   function milestoneOf(id) { return raceData && (raceData.winners || []).filter(function (w) { return w.brick_id === id; })[0]; }
   async function loadRace() {
+    loadChallenges();
     var r = await sb.rpc('milestone_board'); if (r.error || !r.data) return;
     raceData = r.data; renderRace(); checkMilestoneWin();
   }
