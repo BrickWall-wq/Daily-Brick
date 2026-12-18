@@ -1,6 +1,8 @@
 # Daily Brick: makes today's short social video with 3D Brix, plus captions for every platform.
 # Usage: python3 daily.py stats.json OUT_DIR VOICE.onnx
 # stats.json: {"total": 455, "users": 43, "best_streak": 27, "today": 24, "next": 500, "towers_built": 6, "towers_free": 5, "date": "2026-11-30"}
+# Business challenge (Carel, 18 Dec): add "versus": {"a","b","score_a","score_b","people_a","people_b","days_left","prize","slug_a","slug_b","ended"}
+# and ordinary days (not Mon/Sat/Sun or a milestone) become a challenge video; captions carry each team's link.
 import sys, os, json, math, random, subprocess, textwrap, wave, asyncio, threading, http.server, functools, socket
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -48,6 +50,7 @@ elif FEATURE.get(DT.isoformat()): theme = FEATURE[DT.isoformat()]
 elif WD == 0: theme = 'challenge'                  # Monday: announce the secret word
 elif WD == 5: theme = 'challenge_result'           # Saturday: did the wall spell it?
 elif WD == 6 and s.get('week'): theme = 'timelapse'  # Sunday: the week in a few seconds
+elif s.get('versus'): theme = 'versus'             # Carel (18 Dec): a business challenge with real businesses is on
 elif left <= 60: theme = 'race'
 elif WALL:
     # Carel (7 Dec): make people curious instead of explaining the app. Most ordinary days get a curiosity video on the
@@ -119,6 +122,21 @@ elif theme == 'funny':
              ("And the funniest word on the whole wall, number one, is...", ('reveal', fw[9], 99)),
              (f"{fw[9]}! A true classic.", ('reveal', fw[9], 0)),
              ("What will you write? Add your brick!", ('cta', 'WHAT WILL', 'YOU WRITE?'))]
+elif theme == 'versus':
+    # Carel (18 Dec): business challenge. stats.json "versus": {"a", "b", "score_a", "score_b", "people_a", "people_b",
+    # "days_left", "prize", "slug_a", "slug_b", "ended"}; a side gets a point for each day one of its people places a brick
+    VS = s['versus']; VA, VB = VS['a'], VS['b']; SA, SB = int(VS.get('score_a') or 0), int(VS.get('score_b') or 0)
+    VDL = int(VS.get('days_left') or 0); VLEAD = VA if SA > SB else VB
+    if VS.get('ended'):
+        LINES = [(f"{VA} versus {VB}. The challenge is over!", ('versus', VA, VB, SA, SB, False)),
+                 (f"Final score: {VA} {SA}, {VB} {SB}." if SA != SB else f"Final score: {SA} each. It's a draw!", ('versus', VA, VB, SA, SB, True)),
+                 (f"Congratulations, {VLEAD}!" if SA != SB else "What a battle!", ('headline', 'WINNER:' if SA != SB else "IT'S A", VLEAD.upper() if SA != SB else 'DRAW!')),
+                 ("Want your business in the next challenge?", ('cta', 'YOUR BUSINESS', 'NEXT?'))]
+    else:
+        LINES = [(f"{VA} versus {VB}. Who builds more?", ('versus', VA, VB, SA, SB, False)),
+                 (("It's neck and neck!" if SA == SB else f"{VLEAD} is in the lead!") + f" {VA} {SA}, {VB} {SB}.", ('versus', VA, VB, SA, SB, True)),
+                 ("Every day you place a brick for your team, they get a point.", ('headline', '1 BRICK A DAY', '= 1 POINT')),
+                 (("Last day!" if VDL <= 1 else f"{VDL} days left.") + " Pick a side, and place your brick!", ('cta', 'PICK A', 'SIDE!'))]
 elif theme == 'challenge':
     LINES = [(f"Can {s['users']} strangers spell one secret word, one brick at a time?", ('headline', 'SECRET WORD', 'CHALLENGE')),
              (f"This week's secret word is {WEEK_WORD.capitalize()}.", ('letters', WEEK_WORD, None)),
@@ -583,6 +601,20 @@ def scene(img, spec, t, t0, lt, version):
         if lt > 1.5: put(img, pill('+ 1 month Supporter FREE', 54, INK, MINT, 50, 116), W / 2, 640, ease_out_back((lt - 1.5) / .3))
         d = ImageDraw.Draw(img, 'RGBA')
         for i in range(10): a = t * 2 + i; sparkle(d, W / 2 + 360 * math.cos(a), 420 + 150 * math.sin(a * 1.3), 18, (255, 240, 170, 210))
+    elif kind == 'versus':
+        na, nb, sa, sb, scores = spec[1:6]
+        slam(img, na.upper(), fit(na.upper(), 110, 900), MINT, 170, t, t0)
+        put(img, pill('VS', 64, INK, GOLD, 46, 116), W / 2, 305, ease_out_back((lt - .25) / .3))
+        slam(img, nb.upper(), fit(nb.upper(), 110, 900), CORAL, 440, t, t0 + .4)
+        if scores:
+            k = clamp((lt - .5) / .9); va, vb = int(round(sa * k)), int(round(sb * k))
+            bw = 860; bar = Image.new('RGBA', (bw + 20, 70)); d = ImageDraw.Draw(bar)
+            d.rounded_rectangle([0, 0, bw + 19, 69], 35, fill=CORAL + (255,))
+            fa = .5 if sa + sb == 0 else sa / (sa + sb); xa = 10 + int(bw * (.5 + (fa - .5) * k))
+            d.rounded_rectangle([10, 10, xa, 59], 25, fill=MINT + (255,))
+            put(img, bar, W / 2, 550, 1, clamp((lt - .5) / .3))
+            put(img, text_sprite(f'{va}', 96, MINT), W / 2 - 360, 645, 1, clamp((lt - .5) / .3))
+            put(img, text_sprite(f'{vb}', 96, CORAL), W / 2 + 360, 645, 1, clamp((lt - .5) / .3))
     elif kind == 'headline':
         slam(img, spec[1], fit(spec[1], 130), CREAM, 260, t, t0); slam(img, spec[2], fit(spec[2], 130), GOLD, 420, t, t0 + .4)
     elif kind == 'brick':
@@ -770,17 +802,26 @@ HOOK = {'funny': f"😂 We hit {s.get('milestone', 500)} bricks! Here are the 10
         'mystery': f"🤔 Someone wrote “{CW}” on brick #{CI + 1} of the Daily Brick wall… and we still have no idea why. {total:,} bricks, each one written by a stranger." if theme in CURIO else '',
         'hunt': f"🔎 Somewhere on the Daily Brick wall, someone wrote “{CW}”. It's hiding among {total:,} bricks. Clue: a {CCOL} brick, placed on a {CDAY} 👀" if theme in CURIO else '',
         'zoomout': f"🧱 This is one brick. One person, one word, one day. Now {s['users']} strangers do it every day, and the wall has {total:,} bricks…" if theme in CURIO else '',
+        'versus': (f"⚔️ BUSINESS CHALLENGE RESULT: {s['versus']['a']} {s['versus'].get('score_a', 0)}, {s['versus']['b']} {s['versus'].get('score_b', 0)}! " + (f"{VLEAD} wins 🏆" if s['versus'].get('score_a') != s['versus'].get('score_b') else "It's a draw 🤝")
+                   if s.get('versus', {}).get('ended') else
+                   f"⚔️ BUSINESS CHALLENGE: {s['versus']['a']} vs {s['versus']['b']}! Score so far {s['versus'].get('score_a', 0)}–{s['versus'].get('score_b', 0)}. Every day you place a free brick for your team = 1 point.") if theme == 'versus' else '',
         'towers': "🏰 Own a business? Every 70 bricks a new tower goes up, and your logo can be on it for R99 / 30 days."}[theme]
-CTA = {'mystery': 'What would you write?', 'hunt': 'Can you find it? Comment when you do!', 'zoomout': "Where's YOUR brick?", 'app': 'Place your first brick today, it\'s free!', 'funny': 'What will you write?', 'challenge': 'Grab a letter!', 'challenge_result': 'Keep building!', 'timelapse': 'Add yours next week!', 'race': 'Will it be you?', 'wall': 'Your free brick for today is waiting.', 'invite': 'Start sharing today!', 'streak': 'Start your streak today, it\'s free!', 'towers': 'Claim your tower before someone else does!', 'photo': 'Put your picture on the wall today!', 'elf': 'Can you find him today?'}[theme]
+CTA = {'versus': ('Want your business in the next one?' if s.get('versus', {}).get('ended') else 'Pick a side!'), 'mystery': 'What would you write?', 'hunt': 'Can you find it? Comment when you do!', 'zoomout': "Where's YOUR brick?", 'app': 'Place your first brick today, it\'s free!', 'funny': 'What will you write?', 'challenge': 'Grab a letter!', 'challenge_result': 'Keep building!', 'timelapse': 'Add yours next week!', 'race': 'Will it be you?', 'wall': 'Your free brick for today is waiting.', 'invite': 'Start sharing today!', 'streak': 'Start your streak today, it\'s free!', 'towers': 'Claim your tower before someone else does!', 'photo': 'Put your picture on the wall today!', 'elf': 'Can you find him today?'}[theme]
 TAGS = '#DailyBrick #SouthAfrica #Mzansi'
 caps = {
  'facebook': f"{HOOK}\n{CTA} 👉 https://{SITE}/?src=fb\n{TAGS}",
  'instagram': f"{HOOK}\n{CTA} 👆 Link in bio\n#DailyBrick #OneBrickADay #SouthAfrica #Mzansi #reels",
  'tiktok': f"{(HOOK.split('!')[0] + '!') if '!' in HOOK and theme not in CURIO else HOOK} 🧱 Scan the QR at the end (free) #DailyBrick #fyp #SouthAfrica #Mzansi #foryou",
  'whatsapp': f"{HOOK} {CTA} It takes 30 seconds 👉 https://{SITE}/?src=wa",
- 'youtube_title': {'mystery': f"🤔 Why Would Someone Write “{CW}” On Our Wall? #DailyBrick #Shorts" if theme in CURIO else '', 'hunt': f"🔎 Can You Find “{CW}” Among {total:,} Bricks? #DailyBrick #Shorts" if theme in CURIO else '', 'zoomout': f"🧱 What {s['users']} Strangers Built One Brick At A Time #DailyBrick #Shorts", 'app': "📱 How Daily Brick Works In 20 Seconds #DailyBrick #Shorts", 'funny': "😂 The Funniest Words In Our First 500 Bricks #DailyBrick #Shorts", 'challenge': f"🧩 Can We Spell {WEEK_WORD} With Bricks? #DailyBrick #Shorts", 'challenge_result': f"🧩 Did The Wall Spell {WEEK_WORD}? #DailyBrick #Shorts", 'timelapse': "⏩ One Week Of Building In 15 Seconds #DailyBrick #Shorts", 'race': f"🚨 Brick #{nxt} Is Almost Here! #DailyBrick #Shorts", 'wall': "🧱 Daily Brick Wall Update #DailyBrick #Shorts", 'invite': "🎁 Free Gold Brick For You AND A Friend #DailyBrick #Shorts", 'streak': f"🔥 A {s['best_streak']}-Day Streak! #DailyBrick #Shorts", 'towers': "🏰 Put Your Logo On The Wall #DailyBrick #Shorts", 'photo': "📸 Put Your Photo On A Brick! #DailyBrick #Shorts", 'elf': "🧝 Can You Find The Elf Hiding On Our Wall? #DailyBrick #Shorts"}[theme][:100],
+ 'youtube_title': {'mystery': f"🤔 Why Would Someone Write “{CW}” On Our Wall? #DailyBrick #Shorts" if theme in CURIO else '', 'hunt': f"🔎 Can You Find “{CW}” Among {total:,} Bricks? #DailyBrick #Shorts" if theme in CURIO else '', 'zoomout': f"🧱 What {s['users']} Strangers Built One Brick At A Time #DailyBrick #Shorts", 'app': "📱 How Daily Brick Works In 20 Seconds #DailyBrick #Shorts", 'funny': "😂 The Funniest Words In Our First 500 Bricks #DailyBrick #Shorts", 'challenge': f"🧩 Can We Spell {WEEK_WORD} With Bricks? #DailyBrick #Shorts", 'challenge_result': f"🧩 Did The Wall Spell {WEEK_WORD}? #DailyBrick #Shorts", 'timelapse': "⏩ One Week Of Building In 15 Seconds #DailyBrick #Shorts", 'race': f"🚨 Brick #{nxt} Is Almost Here! #DailyBrick #Shorts", 'wall': "🧱 Daily Brick Wall Update #DailyBrick #Shorts", 'invite': "🎁 Free Gold Brick For You AND A Friend #DailyBrick #Shorts", 'streak': f"🔥 A {s['best_streak']}-Day Streak! #DailyBrick #Shorts", 'towers': "🏰 Put Your Logo On The Wall #DailyBrick #Shorts", 'versus': (f"⚔️ {s['versus']['a']} vs {s['versus']['b']}: " + ('Who Won?' if s['versus'].get('ended') else 'Who Builds More?') + " #DailyBrick #Shorts") if theme == 'versus' else '', 'photo': "📸 Put Your Photo On A Brick! #DailyBrick #Shorts", 'elf': "🧝 Can You Find The Elf Hiding On Our Wall? #DailyBrick #Shorts"}[theme][:100],
  'youtube_description': f"{HOOK} {CTA} https://{SITE}/?src=yt\n🔔 Subscribe for the daily wall update!\n{TAGS}",
 }
+if theme == 'versus' and not s['versus'].get('ended') and s['versus'].get('slug_a') and s['versus'].get('slug_b'):
+    # the team links, where links work (people who open one build for that side)
+    _tl = f"Team {s['versus']['a']} 👉 https://{SITE}/?team={s['versus']['slug_a']}\nTeam {s['versus']['b']} 👉 https://{SITE}/?team={s['versus']['slug_b']}"
+    caps['facebook'] = f"{HOOK}\nPick a side:\n{_tl}\n{TAGS}"
+    caps['whatsapp'] = f"{HOOK} Pick a side, it takes 30 seconds:\n{_tl}"
+    caps['youtube_description'] = f"{HOOK} Pick a side:\n{_tl}\n🔔 Subscribe for the daily wall update!\n{TAGS}"
 json.dump({'theme': theme, 'captions': caps, 'main': f'{NAME}.mp4', 'tiktok': f'{NAME}_TikTok.mp4', 'youtube': f'{NAME}_YouTube.mp4'}, open(os.path.join(OUT, 'result.json'), 'w'), ensure_ascii=False, indent=1)
 with open(os.path.join(OUT, 'captions.txt'), 'w') as f:
     f.write(f"Daily Brick video for {date} (theme: {theme})\n\nFACEBOOK\n{caps['facebook']}\n\nINSTAGRAM (link in bio)\n{caps['instagram']}\n\nTIKTOK (post the TikTok version)\n{caps['tiktok']}\nPinned comment: {SITE}\n\nWHATSAPP\n{caps['whatsapp']}\n\nYOUTUBE SHORTS (post the YouTube version)\nTitle: {caps['youtube_title']}\nDescription: {caps['youtube_description']}\n")
