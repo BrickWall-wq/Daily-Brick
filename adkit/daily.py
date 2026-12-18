@@ -47,6 +47,7 @@ if WALL2D and WD == 6 and not s.get('week'):
 if s.get('video') == 'app': theme = 'app'          # Carel (4 Dec): weekend evening video about the app itself
 elif s.get('funny'): theme = 'funny'                 # once, when a big milestone is reached
 elif FEATURE.get(DT.isoformat()): theme = FEATURE[DT.isoformat()]
+elif s.get('versus') and s['versus'].get('ended'): theme = 'versus'   # a business challenge's result, on any day
 elif WD == 0: theme = 'challenge'                  # Monday: announce the secret word
 elif WD == 5: theme = 'challenge_result'           # Saturday: did the wall spell it?
 elif WD == 6 and s.get('week'): theme = 'timelapse'  # Sunday: the week in a few seconds
