@@ -1791,6 +1791,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   function show(tab) {
     VIEWS.forEach(function (k) { $('tab-' + k).hidden = k !== tab; });
     document.querySelectorAll('.tab').forEach(function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-tab') === tab)); });
+    if (!user && tab === 'place') stepLog('place_view'); if (!user && tab === 'me' && mode === 'signup') stepLog('signup_view');
     if (tab === 'wall') drawWall(); if (tab === 'place') drawPreview(); if (tab === 'me') { loadPending(); loadRemind(); loadOwner(); if (profile && profile.is_admin) loadAnn(); } if (tab === 'goals') { loadLeaders(); loadCountries(); } if (tab !== 'wall') $('shareCard').hidden = true;
     window.scrollTo(0, 0);
   }
@@ -1804,10 +1805,11 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     var rt = $('raceTitle'), rl = $('raceLeft');
     if (!$('raceCard').hidden && rt.textContent) { $('wcRace').textContent = '\ud83c\udfc6 ' + rt.textContent + (rl.textContent ? ' (' + rl.textContent + ')' : '') + ': the winner gets a prize.'; $('wcRace').hidden = false; }
   }
-  $('wcPlace').addEventListener('click', function () { show('place'); });
+  $('wcPlace').addEventListener('click', function () { stepLog('welcome_tap'); show('place'); });
   $('wcLogin').addEventListener('click', function () { setMode('login'); show('me'); });
   function pendingBrick() { try { return JSON.parse(localStorage.getItem('db_pending') || 'null'); } catch (e) { return null; } }
   function guestPlace() {
+    stepLog('place_tap');
     lsSet('db_pending', JSON.stringify({ c: sel.c, m: $('inscr').value.trim() || null, at: Date.now() }));
     if (total()) toast('Your brick is saved. Extras can be added after you sign up.');
     setMode('signup'); show('me');
@@ -1820,6 +1822,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     if (Date.now() - (pb.at || 0) > 3 * 864e5 || placedToday()) return;
     var r = await sb.rpc('place_brick', { p_color: pb.c, p_message: pb.m });
     if (r.error) { toast(friendly(r.error.message)); return; }
+    stepLog('first_brick');
     show('wall'); celebrate('Your first brick is on the wall! Come back tomorrow for the next one.'); autoRemindAfterBrick();
   }
 
@@ -1838,6 +1841,18 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     if (/google\./i.test(rf)) return 'google';
     return rf && rf.indexOf(location.host) < 0 ? 'other' : 'direct';
   }
+  /* ---- sign-up funnel: how far first-time visitors get (anonymous: a random id per phone, once per step per day) ---- */
+  function stepLog(name) {
+    try {
+      if (user && name !== 'account' && name !== 'first_brick') return;
+      var day = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10), k = 'db_st_' + name;
+      if (localStorage.getItem(k) === day) return;
+      localStorage.setItem(k, day);
+      var dev = localStorage.getItem('db_dev');
+      if (!dev) { dev = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2)); localStorage.setItem('db_dev', dev); }
+      sb.rpc('log_step', { p_device: dev, p_step: name, p_src: localStorage.getItem('db_src') || 'direct' }).then(function () {}, function () {});
+    } catch (e) {}
+  }
   (function () {
     var src = visitSource(), day = new Date().toISOString().slice(0, 10);
     try {
@@ -1846,6 +1861,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
       // returning = this phone has opened Daily Brick before, or someone is logged in on it
       var back = !!localStorage.getItem('db_visit_day') || Object.keys(localStorage).some(function (k) { return /^sb-.*-auth-token$/.test(k); });
       if (localStorage.getItem('db_visit_day') !== day) { localStorage.setItem('db_visit_day', day); sb.rpc('log_visit', { p_src: src, p_returning: back }).then(function () {}, function () {}); }
+      if (!Object.keys(localStorage).some(function (k) { return /^sb-.*-auth-token$/.test(k); })) stepLog('open');
     } catch (e) {}
   })();
 
@@ -2248,8 +2264,8 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     mode = m; var su = m === 'signup';
     $('authTitle').textContent = su ? 'Create your account' : 'Welcome back';
     $('authSub').textContent = su ? 'Free. Takes 30 seconds.' : 'Log in to place today\'s brick.';
-    if (su && pendingBrick()) { $('authTitle').textContent = 'Save your brick'; $('authSub').textContent = 'Your brick is ready! Create your free account and it goes straight onto the wall.'; $('authBtn').textContent = 'Sign up and place my brick'; }
     $('authName').hidden = !su; $('authBtn').textContent = su ? 'Sign up' : 'Log in';
+    if (su && pendingBrick()) { $('authTitle').textContent = 'Save your brick'; $('authSub').textContent = 'Your brick is ready! Create your free account and it goes straight onto the wall.'; $('authBtn').textContent = 'Sign up and place my brick'; }
     $('authPass').setAttribute('autocomplete', su ? 'new-password' : 'current-password');
     $('switchText').textContent = su ? 'Already have an account?' : 'New here?';
     $('switchBtn').textContent = su ? 'Log in' : 'Create an account';
@@ -2281,8 +2297,10 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     $('authBtn').disabled = true;
     var r;
     if (mode === 'signup') {
+      stepLog('signup_submit');
       r = await sb.auth.signUp({ email: email, password: pass, options: { data: { display_name: name || email.split('@')[0], ref: refCode() || '', src: (function () { try { return localStorage.getItem('db_src') || ''; } catch (e) { return ''; } })() }, emailRedirectTo: location.origin } });
-      if (!r.error && !r.data.session) { ok.textContent = 'Almost done! Check your email and tap the link to confirm, then come back and log in.'; ok.hidden = false; setMode('login'); ok.hidden = false; }
+      if (r.error) stepLog('signup_error');
+      if (!r.error && !r.data.session) { stepLog('signup_email'); ok.textContent = 'Almost done! Check your email and tap the link to confirm, then come back and log in.'; ok.hidden = false; setMode('login'); ok.hidden = false; }
     } else {
       r = await sb.auth.signInWithPassword({ email: email, password: pass });
     }
@@ -2318,6 +2336,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     if ((user && user.id) !== was) {
       setTimeout(async function () {
         await loadProfile(); drawWall(); renderWelcome();
+        if (user && profile && profile.created_at && Date.now() - new Date(profile.created_at).getTime() < 864e5) stepLog('account');
         if (user && profile && !profile.source) { try { sb.rpc('set_source', { p_src: (user.user_metadata && user.user_metadata.src) || localStorage.getItem('db_src') || 'direct' }).then(function () {}, function () {}); } catch (e) {} }
         if (user && pendingBrick()) { await placePending(); return; }
         if (event === 'SIGNED_IN' && !$('tab-me').hidden) { show('place'); toast('Welcome' + (profile && profile.display_name ? ', ' + profile.display_name : '') + '!'); }
