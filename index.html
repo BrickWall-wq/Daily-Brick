@@ -337,6 +337,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
 .nycard .chbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #e6cf98, #ff9a62); }
 .wallscroll { position: relative; }
 #firstLayer { position: absolute; overflow: hidden; pointer-events: none; z-index: 2; }
+.wallzoom.low, .walltop.low { top: auto; bottom: 12px; }
 #firstLayer canvas { position: absolute; }
 .w3d-first { pointer-events: auto; justify-self: center; margin-bottom: 8px; padding: 9px 16px; min-height: 40px; border-radius: 999px; border: 1px solid #e8bf55; background: rgba(12, 18, 56, .92); color: #ffe39a; font: 700 13px/1.2 var(--body); }
 #nyFind { margin-top: 10px; }
@@ -489,7 +490,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
 
     <div class="wallwrap" id="wallwrap">
       <div class="wallscroll" id="wallscroll">
-        <canvas id="wall" width="1040" height="640" aria-label="The whole wall, newest bricks at the top. Scroll down for older bricks. Tap a brick to see who placed it."></canvas>
+        <canvas id="wall" width="1088" height="640" aria-label="The whole wall, newest bricks at the top. Scroll down for older bricks. Tap a brick to see who placed it."></canvas>
       </div>
       <div class="wallfade" id="wallfade"></div>
       <div class="wallzoom"><button type="button" id="wzOut" aria-label="Zoom out">&minus;</button><button type="button" id="wzIn" aria-label="Zoom in">+</button></div>
@@ -1017,7 +1018,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     if (r.error) r = await sb.from('bricks').select(cols + ',website,website_status)').order('id', { ascending: false }).limit(SHOW);
     if (r.error) r = await sb.from('bricks').select(cols + ')').order('id', { ascending: false }).limit(SHOW);
     if (!r.error) bricks = (r.data || []).reverse();
-    if (FIRSTPREV && bricks.length) { var fpb = bricks[Math.max(0, bricks.length - 24)]; fpb.finish = FIRST; fpb.photo_url = null; fpb.message = FIRSTPREV; fpb.created_at = '2026-12-31T22:00:07Z'; window.__dbFirstPreview = { id: fpb.id, message: FIRSTPREV, at: fpb.created_at }; }
+    if (FIRSTPREV && bricks.length) { var fpo = /[?&]firstpos=(\d+)/.exec(location.search), fpb = bricks[Math.max(0, bricks.length - (fpo ? Number(fpo[1]) : 24))]; fpb.finish = FIRST; fpb.photo_url = null; fpb.message = FIRSTPREV; fpb.created_at = '2026-12-31T22:00:07Z'; window.__dbFirstPreview = { id: fpb.id, message: FIRSTPREV, at: fpb.created_at }; }
     var s = await sb.from('wall_stats').select('total_bricks').eq('id', 1).single();
     if (!s.error && s.data) wallTotal = Number(s.data.total_bricks) || 0;
     await loadBillboards();
@@ -1407,17 +1408,18 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   }
   var hit = [];
   // draw the flat wall at the screen's real sharpness (up to 2x), so writing and photos stay crisp when zoomed in
-  var WR = Math.min(2, Math.max(1, window.devicePixelRatio || 1)), LW = 1040, LH = 640;
+  var WR = Math.min(2, Math.max(1, window.devicePixelRatio || 1)), LW = 1088, LH = 640;
   /* ---- billboards: a business rents one giant brick (3 bricks wide, 3 rows high) for 7 days, centred on the 2D wall.
      It goes up just above the newest brick when it is bought (its "anchor"), builders' bricks flow around it, and it
      slowly sinks as the wall grows. It takes whole brick spaces only (3 + 4 + 3): where its edge falls halfway along a
      brick in the middle row, that half space gets its own half brick, so no builder's brick is ever cut. 2D wall only. ---- */
-  var BB_X = 404, BB_W = 240, BB_PRICE = 149, bbList = [], bbReserved = [], bbPlaced = [], bbHits = [];
+  var BB_X = 444, BB_W = 240, BB_PRICE = 149, bbList = [], bbReserved = [], bbPlaced = [], bbHits = [];
   async function loadBillboards() {
     try { var r = await sb.rpc('billboards_active'); bbList = (!r.error && Array.isArray(r.data)) ? r.data : []; } catch (e) { bbList = []; }
     renderBillboardPlan();
   }
-  function slotXY(s, H) { var row = Math.floor(s / COLS), col = s % COLS, off = row % 2 ? 0 : BW / 2; return { row: row, x: col * BW + off - BW / 2 + 4, y: H - (row + 1) * BH }; }
+  // every second row is shifted half a brick; the wall is wide enough (13.5 bricks) that every builder's brick shows whole
+  function slotXY(s, H) { var row = Math.floor(s / COLS), col = s % COLS, off = row % 2 ? 0 : BW / 2; return { row: row, x: col * BW + off + 4, y: H - (row + 1) * BH }; }
   function slotFor(i) { var s = i; for (var k = 0; k < bbReserved.length; k++) if (bbReserved[k].s <= s) s++; return s; }
   /* Ad spaces (3 Dec): like the towers in 3D, the 2D wall has one billboard space after every 70 bricks, already set into
      the built wall. Each paid billboard takes the highest free space at or below the brick that was newest when it was
@@ -1536,7 +1538,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     var ctx = cv.getContext('2d'), H = LH;
     ctx.setTransform(WR, 0, 0, WR, 0, 0); ctx.imageSmoothingQuality = 'high';
     ctx.fillStyle = '#071820'; ctx.fillRect(0, 0, LW, H); hit = [];
-    function pos(i) { i = slotFor(i); var row = Math.floor(i / COLS), col = i % COLS, off = row % 2 ? 0 : BW / 2; return { x: col * BW + off - BW / 2 + 4, y: H - (row + 1) * BH }; }
+    function pos(i) { i = slotFor(i); var row = Math.floor(i / COLS), col = i % COLS, off = row % 2 ? 0 : BW / 2; return { x: col * BW + off + 4, y: H - (row + 1) * BH }; }
     bricks.forEach(function (b, i) {
       var p = pos(i), mine = user && b.user_id === user.id;
       drawBrick(ctx, p.x + 2, p.y + 2, BW - 4, BH - 4, b.color, mine, b.finish, b.message, photoSrc(b, mine), b.country || (b.profiles && b.profiles.country));
@@ -1628,6 +1630,10 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     var k = cv.offsetWidth / LW, FW = 420, FH = 260, left = (q.x + q.w / 2 - FW / 2) * k, top = (q.y + q.h / 2 - FH / 2) * k;
     fl.el.hidden = false; fl.el.style.left = cv.offsetLeft + 'px'; fl.el.style.top = cv.offsetTop + 'px'; fl.el.style.width = cv.offsetWidth + 'px'; fl.el.style.height = cv.offsetHeight + 'px';
     fl.cv.style.left = left + 'px'; fl.cv.style.top = top + 'px'; fl.cv.style.width = FW * k + 'px'; fl.cv.style.height = FH * k + 'px';
+    // move the zoom and "Newest" buttons to the bottom while they would cover it
+    var vx = q.x * k - sc.scrollLeft, vy = q.y * k - sc.scrollTop, high = vy < 58 && vy + q.h * k > 0;
+    document.querySelector('.wallzoom').classList.toggle('low', high && vx < 112 && vx + q.w * k > 0);
+    $('walltop').classList.toggle('low', high && vx + q.w * k > sc.clientWidth - 112 && vx < sc.clientWidth);
     if (top + FH * k < sc.scrollTop || top > sc.scrollTop + sc.clientHeight) return;
     var px = k * WR; if (fl.cv.width !== Math.round(FW * px)) { fl.cv.width = Math.round(FW * px); fl.cv.height = Math.round(FH * px); }
     var g = fl.cv.getContext('2d'), t = reduced ? 1 : diamondT, cx = FW / 2, cy = FH / 2, i;
