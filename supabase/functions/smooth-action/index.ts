@@ -53,6 +53,13 @@ function festiveSeason(): boolean {
   const m = d.getUTCMonth() + 1, day = d.getUTCDate();
   return (m === 11 && day >= 15) || m === 12 || (m === 1 && day <= 6);
 }
+// New Year finishes: only on sale from 29 December to 6 January (South African time)
+const NEWYEAR = ['fireworks', 'confetti', 'y2027'];
+function newYearSeason(): boolean {
+  const d = new Date(Date.now() + 2 * 3600 * 1000);
+  const m = d.getUTCMonth() + 1, day = d.getUTCDate();
+  return (m === 12 && day >= 29) || (m === 1 && day <= 6);
+}
 const COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 
 const cors = {
@@ -415,8 +422,9 @@ Deno.serve(async (req) => {
     const to = String(body.to_name ?? '').trim(), note = String(body.note ?? '').trim();
     const { data: problem } = await admin.rpc('gift_check', { p_user: user.id, p_to: to, p_note: note });
     if (problem) return json({ error: problem }, 400);
-    let finish = FINISHES.includes(body.finish) || FESTIVE.includes(body.finish) ? body.finish : 'plain';
+    let finish = FINISHES.includes(body.finish) || FESTIVE.includes(body.finish) || NEWYEAR.includes(body.finish) ? body.finish : 'plain';
     if (FESTIVE.includes(finish) && !festiveSeason()) finish = 'plain';
+    if (NEWYEAR.includes(finish) && !newYearSeason()) finish = 'plain';
     if (finish === 'flag') {
       const { data: prof } = await admin.from('profiles').select('country').eq('id', user.id).maybeSingle();
       if (!prof?.country) finish = 'plain';
@@ -458,7 +466,8 @@ Deno.serve(async (req) => {
 
   if (body.action === 'create') {
     if (FESTIVE.includes(body.finish) && !festiveSeason()) return json({ error: 'Christmas finishes are only available from 15 November to 6 January.' }, 400);
-    const finish = FINISHES.includes(body.finish) || FESTIVE.includes(body.finish) ? body.finish : 'plain';
+    if (NEWYEAR.includes(body.finish) && !newYearSeason()) return json({ error: 'New Year finishes are only available from 29 December to 6 January.' }, 400);
+    const finish = FINISHES.includes(body.finish) || FESTIVE.includes(body.finish) || NEWYEAR.includes(body.finish) ? body.finish : 'plain';
     if (finish === 'flag') {
       const { data: prof } = await admin.from('profiles').select('country').eq('id', user.id).maybeSingle();
       if (!prof?.country) return json({ error: 'Choose your country on the Me tab first, then pick the flag brick.' }, 400);

@@ -326,6 +326,16 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
 .lb .nm img.flag { margin-right: 8px; }
 .swatch.flagc { position: relative; } .swatch.flagc::after { content: '\2691'; position: absolute; right: 3px; top: 1px; font-size: 11px; color: #fff; text-shadow: 0 0 2px #0b2230, 0 0 2px #0b2230; }
 .elfcard h3 { color: #7fe39c; }
+.elfcard.popper h3 { color: #ffd36b; }
+.swatch.ny { position: relative; } .swatch.ny::after { content: '\2728'; position: absolute; right: 2px; top: 0; font-size: 11px; line-height: 1; }
+.ny-note { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: rgba(230, 207, 152, .12); border: 1px solid rgba(230, 207, 152, .45); font-size: 14px; }
+.nycard { background: linear-gradient(160deg, rgba(29, 43, 100, .55), rgba(11, 29, 38, .9)); border-color: rgba(230, 207, 152, .45); }
+.nycard h3 { color: #ffd36b; }
+.nycard .big { font-size: 34px; letter-spacing: .04em; color: #fff3d6; margin: 4px 0 2px; }
+.nycard .nyline + .nyline { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.nycard .chbar { height: 10px; border-radius: 5px; background: var(--night); overflow: hidden; border: 1px solid var(--line); margin: 8px 0 4px; }
+.nycard .chbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #e6cf98, #ff9a62); }
+#fwLayer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
 .race .racebar { height: 12px; border-radius: 6px; background: var(--night); overflow: hidden; border: 1px solid var(--line); margin: 6px 0; }
 .race .racebar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--mint), var(--coral)); transition: width .8s; }
 .chal + .chal { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -442,8 +452,21 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     </div>
 
     <div class="card elfcard" id="elfCard" hidden>
-      <div class="row"><h3>&#x1F9DD; Catch the Wall Elf</h3><span class="tag" id="elfTag">Hiding</span></div>
+      <div class="row"><h3 id="elfTitle">&#x1F9DD; Catch the Wall Elf</h3><span class="tag" id="elfTag">Hiding</span></div>
       <p class="note" id="elfText"></p>
+    </div>
+
+    <div class="card nycard" id="nyCard" hidden aria-label="New Year">
+      <div class="nyline" id="nyFirst" hidden>
+        <div class="row"><h3 id="nyTitle">&#x1F386; First brick of 2027</h3><span class="tag next" id="nyTag"></span></div>
+        <div class="big mono" id="nyCount" hidden></div>
+        <p class="note" id="nyText"></p>
+      </div>
+      <div class="nyline" id="nyChal" hidden>
+        <div class="row"><h3>&#x1F3AF; January Challenge</h3><span class="tag" id="chTag"></span></div>
+        <div class="chbar" id="chBar" hidden><i id="chFill"></i></div>
+        <p class="note" id="chText"></p>
+      </div>
     </div>
 
     <div class="card" aria-label="Wall progress">
@@ -501,6 +524,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     </div>
     <div class="panel" id="placePanel">
       <h2 id="placeTitle">Place today's brick</h2>
+      <p class="ny-note" id="nyNote" hidden></p>
       <p class="xmas-note" id="xmasNote" hidden>&#127876; <b>Christmas bricks are here</b> until 6 January: free festive colours, plus snow-capped, candy cane and fairy-light finishes.</p>
       <div class="preview"><canvas id="prev" width="240" height="112"></canvas><p class="muted" style="font-size:14px">Your brick goes at the end of the wall, right where today's builders are working.</p></div>
       <span class="label">Colour (free)</span>
@@ -901,7 +925,16 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   }
   var XMAS = xmasSeason();
   if (XMAS) COLORS = COLORS.concat([{ n: 'Christmas red', c: '#c62f3b', x: 1 }, { n: 'Holly green', c: '#2e7d4f', x: 1 }, { n: 'Snow white', c: '#eef1f4', x: 1 }, { n: 'Gingerbread', c: '#a0623a', x: 1 }]);
-  var FIN_NAMES = { neon: 'Neon', diamond: 'Diamond', ruby: 'Ruby', emerald: 'Emerald', elf: 'Elf', gold: 'Gold leaf', glaze: 'Glazed', carved: 'Carved', snow: 'Snow-capped', candy: 'Candy cane', lights: 'Fairy lights', flag: 'Flag' };
+  // New Year (South African time): party colours and New Year finishes 29 Dec to 6 Jan; the free Resolution brick 26 Dec to 7 Jan.
+  // Add ?ny=1 to the link to preview them at other times.
+  function sast() { return new Date(Date.now() + 2 * 3600e3); }
+  function sastDay() { return sast().toISOString().slice(0, 10); }
+  function nyWindow(m0, d0, m1, d1) { var d = sast(), m = d.getUTCMonth() + 1, day = d.getUTCDate(); return (m === m0 && day >= d0) || (m === m1 && day <= d1); }
+  var NYPREV = /[?&]ny=1/.test(location.search);
+  var NY = NYPREV || nyWindow(12, 29, 1, 6), RES = NYPREV || nyWindow(12, 26, 1, 7);
+  var NY_YEAR = sast().getUTCFullYear() + (sast().getUTCMonth() === 11 ? 1 : 0);
+  if (NY) COLORS = COLORS.concat([{ n: 'Midnight', c: '#1d2b64', x: 2 }, { n: 'Champagne', c: '#e6cf98', x: 2 }, { n: 'Silver', c: '#c2c9d1', x: 2 }]);
+  var FIN_NAMES = { neon: 'Neon', diamond: 'Diamond', ruby: 'Ruby', emerald: 'Emerald', elf: 'Elf', sparkler: 'Sparkler', fireworks: 'Fireworks', confetti: 'Confetti', y2027: '2027', resolution: 'Resolution', gold: 'Gold leaf', glaze: 'Glazed', carved: 'Carved', snow: 'Snow-capped', candy: 'Candy cane', lights: 'Fairy lights', flag: 'Flag' };
   var CORAL = '#ff9a62';
   var reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var COLS = 13, BW = 80, BH = 40, SHOW = 1000; // the flat wall loads the newest 1,000 bricks and scrolls
@@ -914,9 +947,11 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   var NEON = [{ n: 'Neon green', c: '#39FF14' }, { n: 'Neon yellow', c: '#FFF01F' }, { n: 'Neon orange', c: '#FF7A00' }, { n: 'Neon pink', c: '#FF2BD6' }, { n: 'Neon purple', c: '#B026FF' }, { n: 'Neon blue', c: '#00B3FF' }];
   function isNeonColor(c) { return NEON.some(function (x) { return x.c === String(c || '').toUpperCase(); }); }
   if (XMAS) FINISHES = FINISHES.concat([{ id: 'snow', n: 'Snow-capped \u2744', p: 19 }, { id: 'candy', n: 'Candy cane \ud83c\udf6c', p: 19 }, { id: 'lights', n: 'Fairy lights \u2728', p: 19 }]);
-  FINISHES = FINISHES.concat([{ id: 'ruby', n: 'Ruby \u2764\ufe0f', p: 0, legend: true }, { id: 'emerald', n: 'Emerald \ud83d\udc9a', p: 0, legend: true }, { id: 'diamond', n: 'Diamond \ud83d\udc8e', p: 0, legend: true }, { id: 'elf', n: 'Elf \ud83e\udddd', p: 0, legend: true }]);
+  if (RES) FINISHES = FINISHES.concat([{ id: 'resolution', n: '2027 resolution \ud83c\udfaf', p: 0 }]);
+  if (NY) FINISHES = FINISHES.concat([{ id: 'fireworks', n: 'Fireworks \ud83c\udf86', p: 19 }, { id: 'confetti', n: 'Confetti \ud83c\udf8a', p: 19 }, { id: 'y2027', n: 'Gold \u201c2027\u201d stamp', p: 19 }]);
+  FINISHES = FINISHES.concat([{ id: 'ruby', n: 'Ruby \u2764\ufe0f', p: 0, legend: true }, { id: 'emerald', n: 'Emerald \ud83d\udc9a', p: 0, legend: true }, { id: 'diamond', n: 'Diamond \ud83d\udc8e', p: 0, legend: true }, { id: 'elf', n: 'Elf \ud83e\udddd', p: 0, legend: true }, { id: 'sparkler', n: 'Sparkler \ud83c\udf87', p: 0, legend: true }]);
   // gems can't be bought: Ruby at a 14-day streak, Emerald for every 5 friends who join, Diamond every 50 streak days
-  var GEMS = { diamond: { icon: '\ud83d\udc8e', word: 'legendary', how: 'with a 50-day streak', short: 'Legendary \u00b7 50-day streak' }, ruby: { icon: '\u2764\ufe0f', word: 'rare', how: 'with a 14-day streak', short: 'Rare \u00b7 14-day streak' }, emerald: { icon: '\ud83d\udc9a', word: 'rare', how: 'by bringing 5 friends', short: 'Rare \u00b7 invite 5 friends' }, elf: { icon: '\ud83e\udddd', word: 'legendary', how: 'by catching the Wall Elf on the wall', short: 'Legendary \u00b7 catch the elf' } };
+  var GEMS = { diamond: { icon: '\ud83d\udc8e', word: 'legendary', how: 'with a 50-day streak', short: 'Legendary \u00b7 50-day streak' }, ruby: { icon: '\u2764\ufe0f', word: 'rare', how: 'with a 14-day streak', short: 'Rare \u00b7 14-day streak' }, emerald: { icon: '\ud83d\udc9a', word: 'rare', how: 'by bringing 5 friends', short: 'Rare \u00b7 invite 5 friends' }, elf: { icon: '\ud83e\udddd', word: 'legendary', how: 'by catching the Wall Elf on the wall', short: 'Legendary \u00b7 catch the elf' }, sparkler: { icon: '\ud83c\udf87', word: 'legendary', how: 'by placing the first brick of the year or catching the party popper', short: 'Legendary \u00b7 New Year prize' } };
   var PRICE_INS = 0, PRICE_PHOTO = 19;
 
   function $(id) { return document.getElementById(id); }
@@ -953,11 +988,11 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     var missed = daysSince(profile.last_brick_date) - 1;
     return missed >= 1 && missed <= 3 && (profile.freezes || 0) >= missed && profile.current_streak > 0 ? missed : 0;
   }
-  var REWARD = { glaze: 'credit_glaze', gold: 'credit_gold', carved: 'credit_carved', diamond: 'credit_diamond', ruby: 'credit_ruby', emerald: 'credit_emerald', elf: 'credit_elf' };
+  var REWARD = { glaze: 'credit_glaze', gold: 'credit_gold', carved: 'credit_carved', diamond: 'credit_diamond', ruby: 'credit_ruby', emerald: 'credit_emerald', elf: 'credit_elf', sparkler: 'credit_sparkler' };
   function creditFor(fid) { return profile && REWARD[fid] ? (profile[REWARD[fid]] || 0) : 0; }
   function supporterActive() { return !!(profile && profile.supporter_until && new Date(profile.supporter_until) > new Date()); }
   // neon is always a separate R19, even for supporters
-  function rewardFinish() { return sel.f !== 'plain' && (creditFor(sel.f) > 0 || (!GEMS[sel.f] && sel.f !== 'neon' && supporterActive())); }
+  function rewardFinish() { return sel.f !== 'plain' && sel.f !== 'resolution' && (creditFor(sel.f) > 0 || (!GEMS[sel.f] && sel.f !== 'neon' && supporterActive())); }
   function diamondLocked() { return !!GEMS[sel.f] && creditFor(sel.f) < 1; }
   function badgeFor(n) { return n >= 365 ? 'Year builder' : n >= 100 ? 'Centurion' : n >= 30 ? 'Month builder' : n >= 7 ? 'Week builder' : ''; }
   var todayCount = 0;
@@ -977,7 +1012,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     var s = await sb.from('wall_stats').select('total_bricks').eq('id', 1).single();
     if (!s.error && s.data) wallTotal = Number(s.data.total_bricks) || 0;
     await loadBillboards();
-    drawWall(); stats(); loadTowers(); loadElf();
+    drawWall(); stats(); loadTowers(); loadElf(); loadNY();
   }
   async function loadProfile() {
     if (!user) { profile = null; $('adminPanel').hidden = true; $('ownerPanel').hidden = true; render(); return; }
@@ -1053,6 +1088,85 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   }
   window.__dbPaintFestive = paintFestive;
 
+  /* New Year finishes: fireworks, confetti and the gold "2027" stamp (R19), and the free Resolution brick.
+     The same drawing is used on the flat wall, the 3D wall and in the preview. */
+  var NY_FIN = { fireworks: 1, confetti: 1, y2027: 1, resolution: 1 };
+  function seeded(n) { var x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+  function goldText(ctx, txt, cx, cy, size, maxW) {
+    ctx.font = '800 ' + Math.round(size) + 'px Figtree, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    var g = ctx.createLinearGradient(0, cy - size / 2, 0, cy + size / 2);
+    g.addColorStop(0, '#fff6d8'); g.addColorStop(.45, '#f2c75c'); g.addColorStop(.55, '#c8902a'); g.addColorStop(1, '#ffe39a');
+    ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, size * .14); ctx.strokeStyle = 'rgba(60,35,5,.75)'; ctx.strokeText(txt, cx, cy, maxW);
+    ctx.fillStyle = g; ctx.fillText(txt, cx, cy, maxW);
+  }
+  function paintNewYear(ctx, x, y, w, h, finish, color, hasText) {
+    if (!NY_FIN[finish]) return;
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    if (finish === 'fireworks') {
+      var sky = ctx.createLinearGradient(x, y, x, y + h); sky.addColorStop(0, 'rgba(8,10,38,.82)'); sky.addColorStop(1, 'rgba(20,24,70,.55)');
+      ctx.fillStyle = sky; ctx.fillRect(x, y, w, h);
+      [[.2, .42, .34, '#ffd23f'], [.55, .32, .42, '#ff6fb5'], [.84, .6, .3, '#5fe3ff'], [.38, .8, .2, '#9dff7a']].forEach(function (b, k) {
+        var bx = x + w * b[0], by = y + h * b[1], r = h * b[2], n = 12;
+        ctx.strokeStyle = b[3]; ctx.fillStyle = b[3]; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1, h * .035);
+        for (var i = 0; i < n; i++) {
+          var a = i / n * 6.283 + k, c = Math.cos(a), sn = Math.sin(a);
+          ctx.globalAlpha = .9; ctx.beginPath(); ctx.moveTo(bx + c * r * .28, by + sn * r * .28); ctx.lineTo(bx + c * r * .82, by + sn * r * .82); ctx.stroke();
+          ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(bx + c * r, by + sn * r, Math.max(1, h * .03), 0, 7); ctx.fill();
+        }
+        ctx.globalAlpha = .9; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(bx, by, Math.max(1, h * .04), 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      });
+    }
+    if (finish === 'confetti') {
+      var cols = ['#ffd23f', '#ff5d8f', '#5fe3ff', '#7dff9a', '#ffffff', '#b98cff', '#ff9a3d'], n = Math.max(14, Math.round(w * h / (h * h * .09)));
+      for (var i = 0; i < n; i++) {
+        var px = x + seeded(i) * w, py = y + seeded(i + 50) * h, sz = h * (.07 + seeded(i + 99) * .07);
+        ctx.fillStyle = cols[i % cols.length];
+        ctx.save(); ctx.translate(px, py); ctx.rotate(seeded(i + 7) * 6.28);
+        if (i % 3 === 0) { ctx.beginPath(); ctx.arc(0, 0, sz * .45, 0, 7); ctx.fill(); } else ctx.fillRect(-sz / 2, -sz * .22, sz, sz * .44);
+        ctx.restore();
+      }
+      ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = Math.max(1, h * .04); ctx.beginPath();
+      for (var t = 0; t <= 1.001; t += .05) { var qx = x + w * (.05 + t * .3), qy = y + h * (.18 + .1 * Math.sin(t * 14)); if (t) ctx.lineTo(qx, qy); else ctx.moveTo(qx, qy); }
+      ctx.stroke();
+      ctx.strokeStyle = '#ff5d8f'; ctx.beginPath();
+      for (t = 0; t <= 1.001; t += .05) { qx = x + w * (.62 + t * .33), qy = y + h * (.82 + .09 * Math.sin(t * 13 + 1)); if (t) ctx.lineTo(qx, qy); else ctx.moveTo(qx, qy); }
+      ctx.stroke();
+    }
+    if (finish === 'y2027') {
+      var sh = ctx.createLinearGradient(x, y, x + w, y + h); sh.addColorStop(0, 'rgba(255,240,190,.25)'); sh.addColorStop(.5, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(120,80,10,.25)');
+      ctx.fillStyle = sh; ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = '#e8bf55'; ctx.lineWidth = Math.max(1.5, h * .05); ctx.strokeRect(x + h * .08, y + h * .08, w - h * .16, h - h * .16);
+      if (hasText) {
+        ctx.save(); ctx.translate(x + h * .44, y + h * .27); ctx.rotate(-.12); goldText(ctx, '2027', 0, 0, h * .22, w * .4); ctx.restore();
+      } else goldText(ctx, '2027', x + w / 2, y + h / 2, h * .58, w - h * .4);
+    }
+    if (finish === 'resolution') {
+      var rw = h * .36;   // a ribbon across the top right corner, and a small target at the bottom left
+      ctx.save(); ctx.translate(x + w - h * .5, y + h * .32); ctx.rotate(Math.PI / 4.6);
+      ctx.fillStyle = '#e6cf98'; ctx.fillRect(-h, -rw / 2, h * 2, rw);
+      ctx.fillStyle = 'rgba(120,80,10,.35)'; ctx.fillRect(-h, rw / 2 - Math.max(1, h * .03), h * 2, Math.max(1, h * .03));
+      ctx.font = '800 ' + Math.round(rw * .62) + 'px Figtree, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#3a2508'; ctx.fillText('2027', 0, 1);
+      ctx.restore();
+      var tx = x + h * .3, ty = y + h * .7, tr = h * .2;
+      [['#ffffff', 1], ['#e2483d', .72], ['#ffffff', .45], ['#e2483d', .2]].forEach(function (c) { ctx.fillStyle = c[0]; ctx.beginPath(); ctx.arc(tx, ty, tr * c[1], 0, 7); ctx.fill(); });
+    }
+    ctx.restore();
+  }
+  window.__dbPaintNewYear = paintNewYear;
+  // a sparkler (used on the legendary Sparkler brick and in the party popper art)
+  function sparkler(ctx, sx, sy, s, t) {
+    ctx.save(); ctx.lineCap = 'round';
+    ctx.strokeStyle = '#7d8790'; ctx.lineWidth = Math.max(1, s * .08); ctx.beginPath(); ctx.moveTo(sx - s * .55, sy + s * .55); ctx.lineTo(sx, sy); ctx.stroke();
+    var g = ctx.createRadialGradient(sx, sy, 0, sx, sy, s * .7); g.addColorStop(0, 'rgba(255,250,220,.95)'); g.addColorStop(.35, 'rgba(255,210,90,.6)'); g.addColorStop(1, 'rgba(255,170,40,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(sx, sy, s * .7, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#fff2b0'; ctx.lineWidth = Math.max(1, s * .035);
+    for (var i = 0; i < 10; i++) {
+      var a = i * .628 + t * 1.7, l = s * (.35 + .3 * Math.abs(Math.sin(t * 5 + i * 1.3)));
+      ctx.beginPath(); ctx.moveTo(sx + Math.cos(a) * s * .12, sy + Math.sin(a) * s * .12); ctx.lineTo(sx + Math.cos(a) * l, sy + Math.sin(a) * l); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   /* ---- country flags (free flag pictures from the open-source flag-icons set, MIT licence) ---- */
   var ISO = 'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW'.split(' ');
   var regionNames = null; try { regionNames = new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) {}
@@ -1097,7 +1211,8 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     diamond: { g: ['#f2fdff', '#a9e8ff', '#62c6f2', '#d4f5ff'], dk: '10,60,110', md: '120,200,240', lo: '40,120,190', txt: 'rgba(10,50,90,.75)' },
     ruby: { g: ['#ffe4ea', '#ff6f8c', '#c4123d', '#ffc4d2'], dk: '90,0,25', md: '255,120,150', lo: '150,10,45', txt: 'rgba(90,0,25,.8)' },
     emerald: { g: ['#e4fff1', '#5fe3a4', '#0e9a57', '#c8ffe2'], dk: '0,60,30', md: '120,240,180', lo: '10,120,70', txt: 'rgba(0,60,30,.8)' },
-    elf: { g: ['#e9fff0', '#46c96b', '#1c8a44', '#bff2cf'], dk: '5,55,25', md: '255,150,150', lo: '10,110,50', txt: 'rgba(5,55,25,.8)' } };
+    elf: { g: ['#e9fff0', '#46c96b', '#1c8a44', '#bff2cf'], dk: '5,55,25', md: '255,150,150', lo: '10,110,50', txt: 'rgba(5,55,25,.8)' },
+    sparkler: { g: ['#fff7e0', '#f0cf7a', '#b4801f', '#ffe9b0'], dk: '70,40,0', md: '255,220,140', lo: '150,95,15', txt: 'rgba(70,40,0,.8)' } };
   function paintDiamond(ctx, x, y, w, h, t, kind) {
     t = t || 0; var P = GEM_PAL[kind] || GEM_PAL.diamond;
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
@@ -1136,7 +1251,8 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     star(ctx, x + w * .18, y + h * .3, r, .5 + .5 * Math.sin(t * 3.1));
     star(ctx, x + w * .78, y + h * .22, r * .8, .5 + .5 * Math.sin(t * 2.3 + 2));
     star(ctx, x + w * .62, y + h * .74, r * .7, .5 + .5 * Math.sin(t * 2.7 + 4));
-    if (kind === 'elf') elfHat(ctx, x + w * .8, y + h * .86, h * .55, Math.sin(t * 2) * .1);   // kept inside the brick (the 3D wall packs bricks side by side)
+    if (kind === 'elf') elfHat(ctx, x + w * .8, y + h * .86, h * .55, Math.sin(t * 2) * .1);
+    if (kind === 'sparkler') { ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); sparkler(ctx, x + w * .84, y + h * .36, h * .5, t); ctx.restore(); }   // kept inside the brick (the 3D wall packs bricks side by side)
   }
   // a little elf hat (used on the Elf brick and on the Wall Elf himself): bx, by = middle of the brim
   function elfHat(ctx, bx, by, s, sway) {
@@ -1185,6 +1301,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     if (finish === 'gold') { var g = ctx.createLinearGradient(x, y, x + w, y + h); g.addColorStop(0, 'rgba(255,245,200,.55)'); g.addColorStop(.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,240,180,.35)'); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); }
     if (finish === 'glaze') { ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(x + 3, y + 3, w - 6, h * .3); }
     paintFestive(ctx, x, y, w, h, finish, color);
+    paintNewYear(ctx, x, y, w, h, finish, color, !!ins);
     if (finish === 'flag') paintFlag(ctx, x, y, w, h, cc, flagRedraw);
     if (finish === 'carved') { ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 2; for (var k = 8; k < w + 6; k += 12) { ctx.beginPath(); ctx.moveTo(x + k, y + 4); ctx.lineTo(x + k - 6, y + h - 4); ctx.stroke(); } ctx.restore(); }
     ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.fillRect(x, y + h - 5, w, 5);
@@ -1192,7 +1309,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     if (ins) {
       ctx.font = '600 ' + Math.round(h * .38) + 'px Figtree, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       var tY = y + h / 2 - 1 + (finish === 'snow' ? h * .1 : 0);
-      if (lightColor(color) || finish === 'candy' || finish === 'snow' || finish === 'lights') { ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, h * .09); ctx.strokeStyle = 'rgba(20,30,40,.6)'; ctx.strokeText(ins, x + w / 2, tY, w - 6); }
+      if (lightColor(color) || finish === 'candy' || finish === 'snow' || finish === 'lights' || NY_FIN[finish]) { ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(2, h * .09); ctx.strokeStyle = 'rgba(20,30,40,.6)'; ctx.strokeText(ins, x + w / 2, tY, w - 6); }
       ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.fillText(ins, x + w / 2, tY, w - 6);
     }
     if (mine) { ctx.strokeStyle = CORAL; ctx.lineWidth = 5; ctx.strokeRect(x + 2.5, y + 2.5, w - 5, h - 5); }
@@ -1452,6 +1569,8 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   async function loadElf() {
     var r = await sb.rpc('elf_today'), before = elf && elf.state + ':' + elf.brick;
     elf = (!r.error && r.data && r.data.state) ? r.data : { state: 'off' };
+    if (!elf.kind) elf.kind = sastDay() >= '2027-01-01' ? 'popper' : 'elf';   // from 1 January 2027 a party popper hides instead
+    if (/[?&]popper=1/.test(location.search)) elf.kind = 'popper';
     renderElf();
     if (before !== elf.state + ':' + elf.brick) drawWall();
   }
@@ -1461,6 +1580,17 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     var c = $('elfCard'); if (!c) return;
     c.hidden = !elf || elf.state === 'off';
     if (c.hidden) return;
+    var pop = elf.kind === 'popper';
+    c.classList.toggle('popper', pop);
+    $('elfTitle').textContent = pop ? '\ud83c\udf89 Catch the Party Popper' : '\ud83e\udddd Catch the Wall Elf';
+    if (pop) {
+      var pat = elf.at ? new Date(elf.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      $('elfTag').textContent = elf.state === 'hiding' ? 'Hiding now' : 'Caught';
+      $('elfText').textContent = elf.state === 'hiding'
+        ? 'The elf went home for the year, and a party popper is hiding behind one of the bricks below instead. Look for its little gold tip. Every few seconds it pops up. Tap it first to win a legendary Sparkler brick! One winner a day.'
+        : elf.mine ? 'You caught it today' + (pat ? ' at ' + pat : '') + '! Your legendary Sparkler brick is waiting on the Place screen.' : 'Caught today by ' + (elf.name || 'a builder') + (pat ? ' at ' + pat : '') + '! It hides somewhere new tomorrow.';
+      return;
+    }
     if (elf.state === 'hiding') {
       $('elfTag').textContent = 'Hiding now';
       $('elfText').textContent = 'An elf is hiding behind one of the bricks on the wall below. Look for the tip of his red hat. Every few seconds he peeks out. Tap him first to win a legendary Elf brick! One winner a day.';
@@ -1484,6 +1614,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   function elfSize(q) { return q.h * 0.36; }
   function drawElf(ctx, p) {
     var q = elfSpot(); if (!q) return;
+    if (elf.kind === 'popper') { popperFigure(ctx, q.x + q.w * (0.3 + 0.4 * ((elf.brick * 37) % 10) / 10), q.y, elfSize(q), p, q.x, q.w); return; }
     elfFigure(ctx, q.x + q.w * (0.3 + 0.4 * ((elf.brick * 37) % 10) / 10), q.y, elfSize(q), p, q.x, q.w);
   }
   // the elf behind a brick whose top edge is at yT (only what is above that edge shows); bx, bw = that brick's left side and width
@@ -1507,6 +1638,27 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
         ctx.fillStyle = '#f2c49b'; ctx.beginPath(); ctx.arc(hx, yT + r * .08, r * .32, 0, 7); ctx.fill();
       });
     }
+  }
+  // the party popper behind a brick (same sizes as the elf): a gold-and-pink striped cone that pops up and bursts with streamers
+  function popperFigure(ctx, cx, yT, r, p, bx, bw) {
+    var tipY = yT - p * r * 3.4 + r * 0.25, baseY = tipY + r * 2.6, t = Date.now() / 1000;
+    ctx.save(); ctx.beginPath(); ctx.rect(bx - r * 2, yT - r * 5, bw + r * 4, r * 5); ctx.clip();
+    ctx.save(); ctx.translate(cx, baseY); ctx.rotate(Math.sin(t * 3) * .06 * p);
+    ctx.beginPath(); ctx.moveTo(-r * .2, -r * 2.6); ctx.lineTo(r * .2, -r * 2.6); ctx.lineTo(r * .85, 0); ctx.lineTo(-r * .85, 0); ctx.closePath();
+    ctx.fillStyle = '#f2c75c'; ctx.fill(); ctx.save(); ctx.clip();
+    ctx.fillStyle = '#ff5d8f'; for (var k = -3; k < 4; k++) { ctx.beginPath(); ctx.moveTo(k * r * .5 - r, 0); ctx.lineTo(k * r * .5 - r + r * .25, 0); ctx.lineTo(k * r * .5 + r * .9, -r * 2.7); ctx.lineTo(k * r * .5 + r * .65, -r * 2.7); ctx.fill(); }
+    ctx.restore();
+    ctx.fillStyle = '#2a1a12'; ctx.beginPath(); ctx.arc(-r * .22, -r * 1.05, r * .1, 0, 7); ctx.arc(r * .22, -r * 1.05, r * .1, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#7a3b22'; ctx.lineWidth = Math.max(1, r * .08); ctx.beginPath(); ctx.arc(0, -r * .82, r * .2, .2, Math.PI - .2); ctx.stroke();
+    ctx.restore();
+    if (p > .85) {   // pop! streamers and confetti out of the top
+      var cols = ['#ffd23f', '#5fe3ff', '#ff5d8f', '#7dff9a', '#ffffff'];
+      for (var i = 0; i < 9; i++) {
+        var a = -Math.PI / 2 + (i - 4) * .3, l = r * (1.1 + .5 * Math.abs(Math.sin(t * 6 + i)));
+        ctx.fillStyle = cols[i % cols.length]; ctx.fillRect(cx + Math.cos(a) * l - r * .1, tipY - r * .1 + Math.sin(a) * l, r * .22, r * .12);
+      }
+    }
+    ctx.restore();
   }
   function elfArea(q) { var r = elfSize(q), x = Math.floor(q.x - r * 2), y = Math.floor(q.y - r * 4); return { x: x, y: y, w: Math.ceil(q.x + q.w + r * 2) - x, h: Math.ceil(q.y + r * .6) - y }; }   // whole pixels, so no seams
   // redraw just the bricks around the elf, then the elf (about 12 times a second, from the shine loop)
@@ -1532,16 +1684,145 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     return px >= q.x - 4 && px <= q.x + q.w + 4 && py >= top && py <= q.y + q.h;
   }
   async function catchElf() {
-    if (!user) { toast('🧝 You found the Wall Elf! Sign up or log in, then tap him again to catch him.'); return; }
+    var pop = elf.kind === 'popper';
+    if (!user) { toast(pop ? '🎉 You found the party popper! Sign up or log in, then tap it again to catch it.' : '🧝 You found the Wall Elf! Sign up or log in, then tap him again to catch him.'); return; }
     if (elfBusy) return; elfBusy = true;
     var r = await sb.rpc('catch_elf', { p_brick: elf.brick });
     elfBusy = false;
     if (r.error) { toast(friendly(r.error.message)); loadElf(); return; }
     var d = r.data || {};
     confetti();
-    if (d.test) { toast('🧝 Owner test: you found him! Builders win the real Elf brick, so he stays hidden for them.'); return; }
-    toast('🧝 You caught the Wall Elf! Your legendary Elf brick is waiting on the Place screen.');
+    if (d.test) { toast(pop ? '🎉 Owner test: you found it! Builders win the real Sparkler brick, so it stays hidden for them.' : '🧝 Owner test: you found him! Builders win the real Elf brick, so he stays hidden for them.'); return; }
+    toast(pop ? '🎉 You caught the party popper! Your legendary Sparkler brick is waiting on the Place screen.' : '🧝 You caught the Wall Elf! Your legendary Elf brick is waiting on the Place screen.');
     await loadProfile(); loadElf();
+  }
+
+  /* ---- New Year: the race for the first brick of the year, the January Challenge, and fireworks over the wall at midnight ----
+     Preview links: ?ny=1 (New Year bricks), ?nynow=2026-12-31T23:58:30 (pretend it's that South African time), ?fw=1 (fireworks now) */
+  var NY_SHIFT = 0;
+  (function () { var m = /[?&]nynow=([0-9T:-]+)/.exec(location.search); if (m) { var t = Date.parse(m[1] + '+02:00'); if (!isNaN(t)) NY_SHIFT = t - Date.now(); } })();
+  function nyNow() { return Date.now() + NY_SHIFT; }
+  function nyParts() { var d = new Date(nyNow() + 2 * 3600e3); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() }; }
+  function nyYear() { var q = nyParts(); return q.y + (q.m === 12 ? 1 : 0); }
+  function nyMidnight() { return Date.UTC(nyYear(), 0, 1) - 2 * 3600e3; }   // 00:00 on 1 January, South African time
+  var nyBoard = null, chBoard = null, nyWasBefore = null;
+  async function loadNY() {
+    var q = nyParts();
+    var show = (q.m === 12 && q.d >= 26) || q.m === 1 || NYPREV;
+    if (!show) { $('nyCard').hidden = true; return; }
+    try { var r = await sb.rpc('new_year_board'); nyBoard = r.error ? null : r.data; } catch (e) { nyBoard = null; }
+    try { var c = await sb.rpc('year_challenge_board'); chBoard = c.error ? null : c.data; } catch (e) { chBoard = null; }
+    renderNY();
+  }
+  function renderNY() {
+    var q = nyParts(), Y = nyYear(), now = nyNow(), mid = nyMidnight();
+    var firstOn = (q.m === 12 && q.d >= 26) || (q.m === 1 && q.d <= 3) || NYPREV;
+    var chalOn = (q.m === 12 && q.d >= 26) || q.m === 1 || NYPREV;
+    $('nyFirst').hidden = !firstOn; $('nyChal').hidden = !chalOn; $('nyCard').hidden = !firstOn && !chalOn;
+    if (firstOn) {
+      var f = nyBoard && nyBoard.first;
+      $('nyTitle').textContent = '\ud83c\udf86 First brick of ' + Y;
+      var cd = $('nyCount');
+      if (now < mid) {
+        var left = mid - now, soon = left < 864e5;
+        cd.hidden = !soon;
+        if (soon) cd.textContent = two(Math.floor(left / 3600e3)) + ':' + two(Math.floor(left % 3600e3 / 6e4)) + ':' + two(Math.floor(left % 6e4 / 1000));
+        $('nyTag').textContent = soon ? 'Tonight' : 'Starts 1 Jan';
+        $('nyText').textContent = 'At midnight (South African time) the race begins: whoever places the very first brick of ' + Y + ' wins a legendary Sparkler brick and a month of Supporter. ' +
+          'Tip: save your 31 December brick for midnight. It still counts for 31 December, so your streak is safe.';
+      } else {
+        cd.hidden = true;
+        if (f) {
+          var at = new Date(f.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          $('nyTag').textContent = 'Won';
+          $('nyText').textContent = f.mine ? 'You placed the first brick of ' + Y + ' at ' + at + '! Your legendary Sparkler brick is waiting on the Place screen. Happy New Year!'
+            : (f.name || 'A builder') + ' placed the first brick of ' + Y + ' at ' + at + ' and won a legendary Sparkler brick. Happy New Year!';
+        } else {
+          $('nyTag').textContent = 'Up for grabs';
+          $('nyText').textContent = 'Happy New Year! Nobody has placed the first brick of ' + Y + ' yet. Place yours now to win a legendary Sparkler brick and a month of Supporter.';
+        }
+      }
+    }
+    if (chalOn) {
+      var bd = new Date(nyNow()), jan = bd.getUTCMonth() === 0, day = bd.getUTCDate(), me = chBoard && chBoard.me;   // brick days run on UTC, like the app
+      $('chBar').hidden = !jan; if (jan) $('chFill').style.width = Math.round(day / 31 * 100) + '%';
+      var prize = 'a free Gold brick and a month of Supporter';
+      if (!jan) {
+        $('chTag').textContent = 'Starts 1 Jan';
+        $('chText').textContent = 'Place a brick every day from 1 to 31 January (streak freezes count) and win ' + prize + '. Kick it off with a free 2027 Resolution brick!';
+      } else {
+        $('chTag').textContent = 'Day ' + day + ' of 31';
+        var crowd = chBoard ? ' ' + plural(chBoard.still_in || 0, 'builder') + ' still in.' : '';
+        var txt;
+        if (me && me.rewarded) txt = 'You did it: a brick every day of January! Your Gold brick and month of Supporter are yours. \ud83c\udf89';
+        else if (me && me.out) txt = 'You missed a day this time, but every brick still builds your streak. Well done for trying!';
+        else if (me) txt = 'You\'re in! ' + (31 - day === 0 ? 'Place today\'s brick to finish and win ' + prize + '.' : plural(31 - day, 'day') + ' to go. Don\'t miss one!');
+        else if (day === 1) txt = 'It starts today: place today\'s brick to join, then keep going every day until 31 January to win ' + prize + '.';
+        else txt = 'Builders who placed a brick on 1 January are going for ' + prize + ' by placing one every day of the month.';
+        $('chText').textContent = txt + crowd;
+      }
+    }
+  }
+  setInterval(function () {
+    if (document.hidden || $('nyCard').hidden) return;
+    var mid = nyMidnight(), before = nyNow() < mid;
+    if (nyWasBefore && !before) { confetti(); toast('\ud83c\udf86 Happy New Year! The first brick of ' + nyYear() + ' is up for grabs. Place yours now!'); setTimeout(loadNY, 4000); }
+    nyWasBefore = before;
+    renderNY();
+  }, 1000);
+  setInterval(function () { if (!document.hidden) loadNY(); }, 120000);
+
+  // fireworks over the flat wall from 23:55 on 31 December until the end of 1 January (South African time)
+  var fw = { cv: null, parts: [], run: false, next: 0, last: 0 };
+  function fwActive() {
+    if (reduced) return false;
+    if (/[?&]fw=1/.test(location.search)) return true;
+    var t = nyNow(), m = nyMidnight();
+    return t >= m - 5 * 6e4 && t < m + 864e5;
+  }
+  function fwBurst(W, H) {
+    var cols = ['#ffd23f', '#ff5d8f', '#5fe3ff', '#7dff9a', '#ffffff', '#b98cff', '#ff9a3d'], c = cols[Math.floor(Math.random() * cols.length)];
+    var x = W * (.12 + Math.random() * .76), y = H * (.12 + Math.random() * .45), n = 46 + Math.floor(Math.random() * 30), sp = Math.min(W, H) * (.18 + Math.random() * .12);
+    for (var i = 0; i < n; i++) { var a = Math.random() * 6.283, v = sp * (.55 + Math.random() * .45); fw.parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1.4 + Math.random() * .6, age: 0, c: Math.random() < .2 ? '#ffffff' : c }); }
+  }
+  function fwFrame(ts) {
+    if (!fw.run) return;
+    var wrap = $('wallwrap'), cv = fw.cv, dpr = Math.min(2, window.devicePixelRatio || 1), W = wrap.clientWidth, H = wrap.clientHeight;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    var g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var dt = Math.min(.05, fw.last ? (ts - fw.last) / 1000 : .016); fw.last = ts;
+    g.clearRect(0, 0, W, H);
+    if (ts > fw.next) { fwBurst(W, H); fw.next = ts + 450 + Math.random() * 900; }
+    g.globalCompositeOperation = 'lighter';
+    fw.parts = fw.parts.filter(function (p) {
+      p.age += dt; if (p.age > p.life) return false;
+      p.vx *= .985; p.vy = p.vy * .985 + 60 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      var a = 1 - p.age / p.life; g.globalAlpha = a; g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, 1.2 + 1.8 * a, 0, 7); g.fill();
+      return true;
+    });
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    if (!fwActive() || document.hidden) { fw.run = false; g.clearRect(0, 0, W, H); fw.parts = []; return; }
+    requestAnimationFrame(fwFrame);
+  }
+  function fwCheck() {
+    if (fw.run || document.hidden || !fwActive()) return;
+    if (!fw.cv) { fw.cv = document.createElement('canvas'); fw.cv.id = 'fwLayer'; fw.cv.setAttribute('aria-hidden', 'true'); $('wallwrap').appendChild(fw.cv); }
+    fw.run = true; fw.last = 0; requestAnimationFrame(fwFrame);
+  }
+  setInterval(fwCheck, 15000); document.addEventListener('visibilitychange', fwCheck); setTimeout(fwCheck, 1500);
+  window.__dbFireworksOn = fwActive;
+
+  // the free Resolution brick: today's daily brick with the Resolution design
+  async function placeResolution() {
+    if (!user) { guestPlace(); return; }
+    if (placedToday()) { toast('You\'ve already placed today\'s brick. Come back tomorrow for your Resolution brick!'); return; }
+    busy = true; render();
+    var r = await sb.rpc('place_resolution_brick', { p_color: sel.c, p_message: $('inscr').value.trim() || null });
+    busy = false;
+    if (r.error) { render(); toast(friendly(r.error.message)); return; }
+    $('inscr').value = ''; drawPreview();
+    celebrate('\ud83c\udfaf Your 2027 resolution is on the wall! Keep it going with a brick every day.');
+    autoRemindAfterBrick();
   }
 
   $('wall').addEventListener('click', function (e) {
@@ -1647,6 +1928,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     else if (rw && GEMS[sel.f]) btn.textContent = GEMS[sel.f].icon + (upgrade ? ' Make today\'s brick ' + (sel.f === 'emerald' || sel.f === 'elf' ? 'an ' : 'a ') + FIN_NAMES[sel.f] : ' Place your ' + FIN_NAMES[sel.f] + ' brick');
     else if (rw) btn.textContent = supporterActive() ? (upgrade ? 'Add your supporter finish to today\'s brick' : 'Place brick with your supporter finish') : (upgrade ? 'Use your free reward on today\'s brick' : 'Place brick with your free reward');
     else if (done) btn.textContent = 'Come back tomorrow';
+    else if (sel.f === 'resolution') btn.textContent = '\ud83c\udfaf Place my Resolution brick';
     else btn.textContent = !user ? 'Place my brick' : biz ? 'Place brick ' + (todayCount + 1) + ' of 10' : 'Place today\'s brick';
     $('placeAll').hidden = !biz || busy || !!cost || rw || left < 2;
     $('placeAll').textContent = 'Place all ' + left + ' remaining bricks';
@@ -1678,6 +1960,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     if (profile.credit_emerald) have.push(profile.credit_emerald + ' rare Emerald');
     if (profile.credit_diamond) have.push(profile.credit_diamond + ' legendary Diamond');
     if (profile.credit_elf) have.push(profile.credit_elf + ' legendary Elf');
+    if (profile.credit_sparkler) have.push(profile.credit_sparkler + ' legendary Sparkler');
     var st = liveStreak(), next = STREAKS.filter(function (m) { return m[0] > st; })[0];
     $('rewardsText').textContent = (have.length ? 'Ready to use on the Place screen: ' + have.join(', ') + '. ' : '') +
       (next ? 'Next: ' + next[2] + ' at a ' + next[0] + '-day streak (' + (next[0] - st) + ' to go).' : 'You have reached every streak reward. Legend.') +
@@ -1710,9 +1993,15 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
 
   /* ---- controls ---- */
   if (XMAS) $('xmasNote').hidden = false;
+  if (NY || RES) {
+    $('nyNote').hidden = false;
+    $('nyNote').textContent = NY ? '\ud83c\udf86 New Year bricks are here until 6 January: party colours, plus fireworks, confetti and a gold \u201c2027\u201d stamp. And a free Resolution brick to write your 2027 resolution on!'
+      : '\ud83c\udfaf New: a free 2027 Resolution brick until 7 January. Write your resolution on it! New Year bricks arrive on 29 December.';
+  }
+  var INSCR_HINT = $('inscr').placeholder;
   var swBox = $('swatches');
   COLORS.forEach(function (c) {
-    var b = document.createElement('button'); b.type = 'button'; b.className = 'swatch' + (c.x ? ' xmas' : ''); b.style.background = c.c; b.title = c.n; b.setAttribute('aria-label', c.n);
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'swatch' + (c.x === 2 ? ' ny' : c.x ? ' xmas' : ''); b.style.background = c.c; b.title = c.n; b.setAttribute('aria-label', c.n);
     b.setAttribute('aria-pressed', String(c.c === sel.c));
     b.addEventListener('click', function () { sel.c = c.c; swBox.querySelectorAll('.swatch').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); drawPreview(); });
     swBox.appendChild(b);
@@ -1755,6 +2044,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
       }
       if (f.id === 'flag' && !(profile && validCC(profile.country))) { toast(user ? 'Choose your country on the Me tab first, then pick the flag brick.' : 'Sign up and choose your country to get a flag brick.'); return; }
       sel.f = f.id; fiBox.querySelectorAll('.opt').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); }); syncNeon(); drawPreview(); render();
+      $('inscr').placeholder = f.id === 'resolution' ? 'Your resolution, e.g. Run 5k' : INSCR_HINT;
     });
     fiBox.appendChild(b);
   });
@@ -1810,7 +2100,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   function pendingBrick() { try { return JSON.parse(localStorage.getItem('db_pending') || 'null'); } catch (e) { return null; } }
   function guestPlace() {
     stepLog('place_tap');
-    lsSet('db_pending', JSON.stringify({ c: sel.c, m: $('inscr').value.trim() || null, at: Date.now() }));
+    lsSet('db_pending', JSON.stringify({ c: sel.c, m: $('inscr').value.trim() || null, f: sel.f === 'resolution' ? 'resolution' : null, at: Date.now() }));
     if (total()) toast('Your brick is saved. Extras can be added after you sign up.');
     setMode('signup'); show('me');
     setTimeout(function () { $('authName').focus(); }, 80);
@@ -1820,7 +2110,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     if (!pb || !user || !profile) return;
     lsSet('db_pending', null);
     if (Date.now() - (pb.at || 0) > 3 * 864e5 || placedToday()) return;
-    var r = await sb.rpc('place_brick', { p_color: pb.c, p_message: pb.m });
+    var r = pb.f === 'resolution' && RES ? await sb.rpc('place_resolution_brick', { p_color: pb.c, p_message: pb.m }) : await sb.rpc('place_brick', { p_color: pb.c, p_message: pb.m });
     if (r.error) { toast(friendly(r.error.message)); return; }
     stepLog('first_brick');
     show('wall'); celebrate('Your first brick is on the wall! Come back tomorrow for the next one.'); autoRemindAfterBrick();
@@ -2234,6 +2524,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     if (busy) return;
     if (!user) { guestPlace(); return; }
     if (diamondLocked()) return;
+    if (sel.f === 'resolution') { placeResolution(); return; }
     if (rewardFinish()) { useReward(); return; }
     if (total()) { payForExtras(); return; }
     if (placedToday()) return;
@@ -2958,7 +3249,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   var w3dScript = null;
   function load3d() {
     if (window.DailyBrick3D) return Promise.resolve();
-    if (!w3dScript) w3dScript = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/wall3d.js?v=8'; s.onload = res; s.onerror = function () { w3dScript = null; rej(new Error('load')); }; document.head.appendChild(s); });
+    if (!w3dScript) w3dScript = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/wall3d.js?v=9'; s.onload = res; s.onerror = function () { w3dScript = null; rej(new Error('load')); }; document.head.appendChild(s); });
     return w3dScript;
   }
   function open3d() {
@@ -3224,6 +3515,15 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
       elfFigure(g, 247, 150, 34, 1, 175, 145);
       drawBrick(g, 495, 110, 125, 58, '#46c96b', false, 'elf', '', null);
       g.fillStyle = '#ffd36b'; g.font = '700 22px Figtree, sans-serif'; g.textAlign = 'center'; g.fillText('Elf brick', 557, 200);
+    } else if (kind === 'ny') {
+      [['fireworks', '#1d2b64', ''], ['y2027', '#e6cf98', ''], ['confetti', '#1d2b64', '']].forEach(function (f, i) { drawBrick(g, 40 + i * 195, 95 + (i % 2) * 30, 170, 80, f[1], false, f[0], f[2], null); });
+      drawBrick(g, 245, 205, 150, 66, '#c62f3b', false, 'resolution', 'Run 5k', null);
+      g.fillStyle = '#ffd36b'; g.font = '800 34px Figtree, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Happy ' + NY_YEAR + '!', 320, 50);
+    } else if (kind === 'popper') {
+      [['#d9714e', 20], ['#1d2b64', 175], ['#d4a76a', 330]].forEach(function (b, i) { drawBrick(g, b[1], 150 + (i === 1 ? 0 : 20), 145, 66, b[0], false, 'plain', '', null); });
+      popperFigure(g, 247, 150, 34, 1, 175, 145);
+      drawBrick(g, 495, 110, 125, 58, '#e6cf98', false, 'sparkler', '', null);
+      g.fillStyle = '#ffd36b'; g.font = '700 22px Figtree, sans-serif'; g.textAlign = 'center'; g.fillText('Sparkler brick', 557, 200);
     } else if (kind === 'invite') {
       drawBrick(g, 60, 110, 230, 100, '#d9714e', false, 'plain', 'YOU', null);
       drawBrick(g, 350, 110, 230, 100, '#d4a76a', false, 'gold', 'FRIEND', null);
@@ -3254,6 +3554,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     if (a.type === 'gift') { show('place'); openGift(); }
     else if (a.type === 'link') { if (/^https:\/\//i.test(a.link || '')) window.open(a.link, '_blank', 'noopener,noreferrer'); }
     else if (a.type === 'place') show(user ? 'place' : 'me');
+    else if (a.type === 'ny') { show('wall'); setTimeout(function () { var c = $('nyCard'); if (c && !c.hidden) c.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }); }, 120); }
     else if (a.type === 'elf') { show('wall'); setTimeout(function () { var c = $('elfCard'); if (c && !c.hidden) c.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }); }, 120); }
     else if (a.type === 'join') { if (a.ref) lsSet('db_ref', a.ref); show(user ? 'place' : 'me'); }
     else if (a.type === 'invite_wa') inviteWa();
@@ -3307,8 +3608,13 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     var c = [], soon = xmasStartDays();
     if (xmasSeason()) c.push({ id: 'xmas-here-' + new Date().getUTCFullYear(), art: 'xmas', title: 'Christmas bricks are here!', body: 'Free Christmas colours for everyone, plus snow-capped, candy cane and fairy-light bricks. Until 6 January.', go: 'Place a Christmas brick', action: { type: 'place' } });
     else if (soon > 0 && soon <= 10) c.push({ id: 'xmas-soon-' + new Date().getUTCFullYear(), art: 'xmas', title: 'Christmas bricks are coming', body: 'In ' + soon + (soon === 1 ? ' day' : ' days') + ': free festive colours, plus snow-capped, candy cane and fairy-light bricks. Keep your streak going until then!', go: 'Place today’s brick', action: { type: 'place' } });
-    if (new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10) >= '2026-12-03' && elf && elf.state !== 'off')
+    if (new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10) >= '2026-12-03' && new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10) < '2027-01-01' && elf && elf.state !== 'off')
       c.unshift({ id: 'wall-elf-launch', art: 'elf', title: 'An elf is hiding on the wall!', body: 'Every day the Wall Elf hides behind a different brick. Spot the tip of his red hat and tap him first to win a legendary Elf brick. One winner a day!', go: 'Find the elf', action: { type: 'elf' } });
+    var nq = nyParts(), nday = sastDay();
+    if (NY) c.unshift({ id: 'ny-bricks-' + NY_YEAR, art: 'ny', title: 'New Year bricks are here! \ud83c\udf86', body: 'Fireworks, confetti and a gold \u201c2027\u201d stamp, plus free party colours: Midnight, Champagne and Silver. Until 6 January.', go: 'Place a New Year brick', action: { type: 'place' } });
+    else if (RES) c.unshift({ id: 'resolution-' + NY_YEAR, art: 'ny', title: 'Write your 2027 resolution on a brick', body: 'New and free until 7 January: the Resolution brick. Then keep it going with the January Challenge: a brick every day of January wins a free Gold brick and a month of Supporter.', go: 'Place my Resolution brick', action: { type: 'place' } });
+    if (nq.m === 12 && nq.d >= 30) c.unshift({ id: 'first-brick-' + nyYear(), art: 'ny', title: 'Who will place the first brick of ' + nyYear() + '?', body: 'At midnight tonight (South African time), the very first brick of ' + nyYear() + ' wins a legendary Sparkler brick and a month of Supporter. Save your 31 December brick for midnight. Your streak is safe!', go: 'Show me the countdown', action: { type: 'ny' } });
+    if (nday >= '2027-01-01' && elf && elf.state !== 'off') c.unshift({ id: 'popper-launch', art: 'popper', title: 'A party popper is hiding on the wall! \ud83c\udf89', body: 'The Wall Elf went home for the year. Now a party popper hides behind a different brick every day. Spot its gold tip and tap it first to win a legendary Sparkler brick!', go: 'Find the party popper', action: { type: 'elf' } });
     if (raceData && raceData.next) c.push({ id: 'race-' + raceData.next, art: 'race', title: 'Race to brick #' + fmt(raceData.next), body: 'Only ' + fmt(Math.max(0, raceData.next - raceData.total)) + ' bricks to go! Whoever places brick #' + fmt(raceData.next) + ' wins a free Gold brick and a month of Supporter.', go: 'Place my brick', action: { type: 'place' } });
     if (PAYMENTS_ON) c.push({ id: 'gift-launch', art: 'gift', artData: { to_name: 'FOR YOU', color: '#5fa3b0' }, title: 'New: Gift a brick', body: 'Place a brick for someone special with their name on it, and send them the link. Perfect for birthdays and thank-yous. R19.', go: 'Gift a brick', action: { type: 'gift' } });
     c = c.filter(function (o) { return Number(lsGet('db_pop_' + o.id) || 0) < 3; });

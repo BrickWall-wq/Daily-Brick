@@ -404,8 +404,8 @@
     var faceMats = [];
     (function () {
       var withPhoto = [], withText = [];
-      var FEST = { snow: 1, candy: 1, lights: 1, flag: 1 }, withDiamond = [];
-      var GEM = { diamond: 1, ruby: 1, emerald: 1, elf: 1 };
+      var FEST = { snow: 1, candy: 1, lights: 1, flag: 1, fireworks: 1, confetti: 1, y2027: 1, resolution: 1 }, withDiamond = [];
+      var GEM = { diamond: 1, ruby: 1, emerald: 1, elf: 1, sparkler: 1 };
       L.bricks.forEach(function (s, i) { if (GEM[s.b.finish]) withDiamond.push(i); else if (photoOf(s.b)) withPhoto.push(i); else if (s.b.message || FEST[s.b.finish]) withText.push(i); });
       var pick = withDiamond.slice(-Math.round(MAX_FACES / 4));
       pick = pick.concat(withPhoto.slice(-Math.round(MAX_FACES / 2)));
@@ -419,6 +419,7 @@
         g.fillStyle = gold ? '#d9a93b' : tints[s.idx]; g.fillRect(cx, cy, CW, CH);
         if (img) { var k = Math.max(CW / img.width, CH / img.height), iw = img.width * k, ih = img.height * k; g.drawImage(img, cx + (CW - iw) / 2, cy + (CH - ih) / 2, iw, ih); }
         paintFestive(g, cx, cy, CW, CH, b.finish, b.color);
+        if (window.__dbPaintNewYear) window.__dbPaintNewYear(g, cx, cy, CW, CH, b.finish, b.color, !!b.message);
         if (b.finish === 'flag' && flag) { var fk = Math.max(CW / 640, CH / 480); g.drawImage(flag, cx + (CW - 640 * fk) / 2, cy + (CH - 480 * fk) / 2, 640 * fk, 480 * fk); }
         if (GEM[b.finish] && window.__dbPaintDiamond) window.__dbPaintDiamond(g, cx, cy, CW, CH, 0, b.finish);
         if (gold) { var gr = g.createLinearGradient(cx, cy, cx + CW, cy + CH); gr.addColorStop(0, 'rgba(255,245,200,.5)'); gr.addColorStop(.5, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,240,180,.3)'); g.fillStyle = gr; g.fillRect(cx, cy, CW, CH); }
@@ -508,6 +509,47 @@
     var ghost = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(frontX, PLINTH + 0.05, 0), new THREE.Vector3(frontX + 600, PLINTH + 0.05, 0)]),
       new THREE.LineDashedMaterial({ color: 0xffd7b0, dashSize: 1.6, gapSize: 1.2, transparent: true, opacity: .9 }));
     ghost.computeLineDistances(); scene.add(ghost);
+
+    /* New Year: fireworks bursting in the sky behind the wall, from 23:55 on 31 December until the end of 1 January
+       (the flat wall's clock decides: window.__dbFireworksOn) */
+    var fireworks = reduced ? null : (function () {
+      var pool = [], N = 70, cols = [0xffd23f, 0xff5d8f, 0x5fe3ff, 0x7dff9a, 0xffffff, 0xb98cff, 0xff9a3d], next = 0, clock = 0;
+      for (var i = 0; i < 7; i++) {
+        var geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+        var mat = new THREE.PointsMaterial({ size: 1.4, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+        var pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.visible = false; scene.add(pts);
+        pool.push({ pts: pts, vel: new Float32Array(N * 3), age: 9, life: 1.8 });
+      }
+      return {
+        tick: function (dt, target) {
+          clock += dt;
+          var on = !!(window.__dbFireworksOn && window.__dbFireworksOn());
+          if (on && clock > next) {
+            var b = pool.filter(function (q) { return q.age >= q.life; })[0];
+            if (b) {
+              var cx = target.x + (rnd() - .5) * 50, cy = TOP + 16 + rnd() * 14, cz = target.z - 20 - rnd() * 18, pos = b.pts.geometry.attributes.position.array;
+              for (var n = 0; n < N; n++) {
+                var u = rnd() * 2 - 1, a = rnd() * 6.283, r = Math.sqrt(1 - u * u), sp = 7 + rnd() * 4;
+                pos[n * 3] = cx; pos[n * 3 + 1] = cy; pos[n * 3 + 2] = cz;
+                b.vel[n * 3] = r * Math.cos(a) * sp; b.vel[n * 3 + 1] = u * sp; b.vel[n * 3 + 2] = r * Math.sin(a) * sp;
+              }
+              b.pts.material.color.setHex(cols[Math.floor(rnd() * cols.length)]); b.age = 0; b.life = 1.6 + rnd() * .6; b.pts.visible = true;
+            }
+            next = clock + 0.5 + rnd() * 0.9;
+          }
+          pool.forEach(function (q) {
+            if (q.age >= q.life) { q.pts.visible = false; return; }
+            q.age += dt; var pos = q.pts.geometry.attributes.position.array;
+            for (var n = 0; n < N; n++) {
+              q.vel[n * 3] *= 0.985; q.vel[n * 3 + 1] = q.vel[n * 3 + 1] * 0.985 - 4 * dt; q.vel[n * 3 + 2] *= 0.985;
+              pos[n * 3] += q.vel[n * 3] * dt; pos[n * 3 + 1] += q.vel[n * 3 + 1] * dt; pos[n * 3 + 2] += q.vel[n * 3 + 2] * dt;
+            }
+            q.pts.geometry.attributes.position.needsUpdate = true;
+            q.pts.material.opacity = Math.max(0, 1 - q.age / q.life);
+          });
+        }
+      };
+    })();
 
     /* Christmas: a decorated tree at the start, falling snow, and Santa's sleigh flying past now and then */
     var xmas = null;
@@ -704,6 +746,7 @@
       ring.material.opacity = reduced ? .9 : .55 + .4 * Math.sin(now * 3);
       sparkMats.forEach(function (m, k) { var a = reduced ? .7 : Math.max(0, Math.sin(now * (2.2 + k * .4) + k * 1.7)); m.opacity = a; m.rotation = now * .6 + k; });
       if (xmas) xmas.tick(dt, now, controls.target);
+      if (fireworks) fireworks.tick(dt, controls.target);
       if (!reduced) towers.forEach(function (t, k) { if (t.flag) t.flag.rotation.y = Math.sin(now * 2.2 + k) * 0.35; });
       sun.target.position.copy(controls.target); sun.position.copy(controls.target).addScaledVector(SUN_DIR, 140); sun.target.updateMatrixWorld();
       if (!fly) controls.update();
