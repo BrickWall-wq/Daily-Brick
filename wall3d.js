@@ -76,7 +76,7 @@
   function fetchAll(sb) {
     var rows = [], page = 1000;
     function more(from) {
-      var base = 'id,color,finish,message,photo_url,photo_status,user_id,placed_on,biz';
+      var base = 'id,color,finish,message,photo_url,photo_status,user_id,placed_on,created_at,biz';
       return sb.from('bricks').select(base + ',country').order('id', { ascending: true }).range(from, from + page - 1).then(function (r) {
         return r.error ? sb.from('bricks').select(base).order('id', { ascending: true }).range(from, from + page - 1) : r;
       }).then(function (r) {
@@ -120,6 +120,7 @@
   function build(root, data, me, opts) {
     close();
     var THREE = window.THREE;
+    var fpv = window.__dbFirstPreview; if (fpv) data.bricks.forEach(function (b) { if (b.id === fpv.id) { b.finish = 'first2027'; b.message = fpv.message; b.created_at = fpv.at; b.photo_url = null; } });   // ?first=1 preview
     var stage = root.querySelector('[data-3d="stage"]'), tip = root.querySelector('[data-3d="tip"]'), countEl = root.querySelector('[data-3d="count"]');
     var reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     var small = Math.min(window.innerWidth, window.innerHeight) < 600;
@@ -240,7 +241,7 @@
     L.bricks.forEach(function (s, i) {
       var j = ((s.b.id * 9301 + 49297) % 233280) / 233280;
       dummy.position.set(s.x, s.y, 0); dummy.rotation.set(0, (j - .5) * 0.014, 0); dummy.updateMatrix(); bricks.setMatrixAt(i, dummy.matrix);
-      col.set(s.b.finish === 'gold' ? '#d9a93b' : s.b.finish === 'elf' ? '#3fbf62' : s.b.finish === 'diamond' ? '#bfeeff' : s.b.finish === 'ruby' ? '#e0365a' : s.b.finish === 'emerald' ? '#27b873' : (s.b.color || '#c9a27e')).multiplyScalar(0.9 + j * 0.18); bricks.setColorAt(i, col); tints[i] = '#' + col.getHexString();
+      col.set(s.b.finish === 'first2027' ? '#16215f' : s.b.finish === 'gold' ? '#d9a93b' : s.b.finish === 'elf' ? '#3fbf62' : s.b.finish === 'diamond' ? '#bfeeff' : s.b.finish === 'ruby' ? '#e0365a' : s.b.finish === 'emerald' ? '#27b873' : (s.b.color || '#c9a27e')).multiplyScalar(0.9 + j * 0.18); bricks.setColorAt(i, col); tints[i] = '#' + col.getHexString();
       if (me && s.b.user_id === me) mine.push(i);
     });
     if (!L.bricks.length) bricks.count = 0;
@@ -406,7 +407,7 @@
       var withPhoto = [], withText = [];
       var FEST = { snow: 1, candy: 1, lights: 1, flag: 1, fireworks: 1, confetti: 1, y2027: 1, resolution: 1 }, withDiamond = [];
       var GEM = { diamond: 1, ruby: 1, emerald: 1, elf: 1, sparkler: 1 };
-      L.bricks.forEach(function (s, i) { if (GEM[s.b.finish]) withDiamond.push(i); else if (photoOf(s.b)) withPhoto.push(i); else if (s.b.message || FEST[s.b.finish]) withText.push(i); });
+      L.bricks.forEach(function (s, i) { if (s.b.finish === 'first2027') return; if (GEM[s.b.finish]) withDiamond.push(i); else if (photoOf(s.b)) withPhoto.push(i); else if (s.b.message || FEST[s.b.finish]) withText.push(i); });
       var pick = withDiamond.slice(-Math.round(MAX_FACES / 4));
       pick = pick.concat(withPhoto.slice(-Math.round(MAX_FACES / 2)));
       pick = pick.concat(withText.slice(-(MAX_FACES - pick.length))).sort(function (a, b) { return a - b; });
@@ -493,6 +494,31 @@
         });
       });
     })();
+
+    /* the first brick of 2027: its own moving picture on both sides, a gold frame, a glow and a beam of light above the wall */
+    var first = null;
+    (function () {
+      var s = L.bricks.filter(function (q) { return q.b.finish === 'first2027'; })[0]; if (!s || !window.__dbPaintFirst) return;
+      var W = 512, H = 246, c = document.createElement('canvas'); c.width = W; c.height = H; var g = c.getContext('2d'), tex = new THREE.CanvasTexture(c), img = null, last = -1; tex.anisotropy = 4;
+      function paint(t) { window.__dbPaintFirst(g, 0, 0, W, H, t, s.b.message, img); tex.needsUpdate = true; }
+      paint(1);
+      var src = photoOf(s.b); if (src) { var im = new Image(); im.crossOrigin = 'anonymous'; im.onload = function () { img = im; if (state) paint(1); }; im.src = src; }
+      var mat = new THREE.MeshBasicMaterial({ map: tex, fog: false });
+      [1, -1].forEach(function (side) { var m = new THREE.Mesh(new THREE.PlaneGeometry(BL + 0.04, BH + 0.02), mat); m.position.set(s.x, s.y, side * (BD / 2 + 0.05)); if (side < 0) m.rotation.y = Math.PI; scene.add(m); });
+      var body = new THREE.Mesh(new THREE.BoxGeometry(BL + 0.04, BH + 0.02, BD + 0.08), new THREE.MeshPhongMaterial({ color: 0xe0ab3f, emissive: 0x6b4710, shininess: 80, specular: 0xfff0c0 })); body.position.set(s.x, s.y, 0); body.userData.first = true; scene.add(body); pickables.push(body);
+      var hc = canvasTex(128, 128, function (x, w, h) { var r = x.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, 'rgba(255,225,140,1)'); r.addColorStop(.4, 'rgba(255,195,85,.42)'); r.addColorStop(1, 'rgba(255,180,60,0)'); x.fillStyle = r; x.fillRect(0, 0, w, h); });
+      var halo = new THREE.MeshBasicMaterial({ map: hc, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide });
+      [1, -1].forEach(function (side) { var m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.4), halo); m.position.set(s.x, s.y, side * (BD / 2 + 0.03)); scene.add(m); });
+      var bc = canvasTex(64, 256, function (x, w, h) { var im2 = x.createImageData(w, h); for (var yy = 0; yy < h; yy++) for (var xx = 0; xx < w; xx++) { var e = 1 - Math.abs(xx / (w - 1) * 2 - 1), k = (yy * w + xx) * 4; im2.data[k] = 255; im2.data[k + 1] = 214; im2.data[k + 2] = 120; im2.data[k + 3] = 255 * e * e * (yy / h); } x.putImageData(im2, 0, 0); });
+      var beam = new THREE.MeshBasicMaterial({ map: bc, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide, opacity: .4 });
+      [0, Math.PI / 2].forEach(function (ry) { var m = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 16), beam); m.position.set(s.x, TOP + 8, 0); m.rotation.y = ry; scene.add(m); });
+      first = { s: s, tick: function (now) {
+        if (reduced) return;
+        halo.opacity = .62 + .25 * Math.sin(now * 2); beam.opacity = .34 + .1 * Math.sin(now * 1.4);
+        if (now - last > .08 && camera.position.distanceTo(body.position) < 45) { last = now; paint(now); }
+      } };
+    })();
+    state.first = !!first;
 
     /* your bricks: outline + pin (the latest 12) */
     var pinGeo = new THREE.ConeGeometry(0.3, 0.9, 16), pinMat = new THREE.MeshBasicMaterial({ color: 0xff9a62 });
@@ -695,6 +721,10 @@
         goTo(new THREE.Vector3(s.x - 3, s.y + 3.5, 10), new THREE.Vector3(s.x, s.y, 0), 1.4);
         showTip('<strong>Your brick ' + (mineIdx + 1) + ' of ' + pins.length + '</strong> · placed ' + esc(s.b.placed_on) + (pins.length > 1 ? '. Tap again for the next one.' : ''));
       },
+      first: function () {
+        if (!first) return; var s = first.s;
+        goTo(new THREE.Vector3(s.x - 0.9, s.y + 0.7, 4.6), new THREE.Vector3(s.x, s.y, 0), 1.8); firstTip(s);
+      },
       biz: function () {
         if (!towers.length) { showTip('The first tower goes up when the wall reaches 70 bricks. Businesses can sponsor it.'); return; }
         var list = towers.filter(function (t) { return t.sponsor; }); if (!list.length) list = towers;
@@ -703,6 +733,10 @@
         towerTip(t, list.length > 1 ? 'Tap Sponsors again for the next one.' : '');
       }
     };
+    function firstTip(s) {
+      var p = data.profiles[s.b.user_id] || {}, cc = s.b.country || p.country, d = s.b.created_at ? new Date(new Date(s.b.created_at).getTime() + 2 * 3600e3) : null;
+      showTip('<strong>\ud83e\udd47 The first brick of 2027</strong><br>' + (/^[A-Z]{2}$/.test(cc || '') && window.__dbFlagUrl ? '<img src="' + esc(window.__dbFlagUrl(cc)) + '" alt="" width="20" height="15" style="vertical-align:-2px;margin-right:6px;border-radius:2px">' : '') + (me && s.b.user_id === me ? 'Your brick' : esc(p.display_name || 'A builder')) + (s.b.message ? ' \u00b7 \u201c' + esc(s.b.message) + '\u201d' : '') + (d && !isNaN(d) ? ' \u00b7 placed at ' + d.toISOString().slice(11, 19) + ' (South African time). One of a kind.' : '') + socialLinks(p), 9000);
+    }
     function towerTip(t, extra) {
       if (t.sponsor) {
         var d = new Date(t.until);
@@ -724,7 +758,8 @@
       var hit = ray.intersectObjects(pickables, false)[0];
       if (!hit) { tip.hidden = true; return; }
       if (hit.object.userData.tower) { towerTip(hit.object.userData.tower, ''); return; }
-      var s = L.bricks[hit.instanceId]; if (!s) return;
+      var s = hit.object.userData.first ? first.s : L.bricks[hit.instanceId]; if (!s) return;
+      if (s.b.finish === 'first2027') { firstTip(s); return; }
       var ph = photoOf(s.b), p = data.profiles[s.b.user_id] || {}, fin = { diamond: '\ud83d\udc8e Legendary Diamond', ruby: '\u2764\ufe0f Rare Ruby', emerald: '\ud83d\udc9a Rare Emerald', elf: '\ud83e\udddd Legendary Elf', gold: 'Gold leaf', glaze: 'Glazed', carved: 'Carved', snow: 'Snow-capped', candy: 'Candy cane', lights: 'Fairy lights', flag: 'Flag', neon: 'Neon' }[s.b.finish];
       var tcc = s.b.country || p.country;
       showTip((/^[A-Z]{2}$/.test(tcc || '') && window.__dbFlagUrl ? '<img src="' + esc(window.__dbFlagUrl(tcc)) + '" alt="" width="20" height="15" style="vertical-align:-2px;margin-right:6px;border-radius:2px">' : '') + '<strong>' + (me && s.b.user_id === me ? 'Your brick' : esc(p.display_name || 'A builder')) + '</strong>' + (fin ? ' · ' + fin : '') + (s.b.message ? ' · “' + esc(s.b.message) + '”' : '') + ' · placed ' + esc(s.b.placed_on)
@@ -745,6 +780,7 @@
       pins.forEach(function (p, n) { p.position.y = TOP + 2 + (reduced ? 0 : Math.sin(now * 2.4 + n) * 0.3); p.rotation.y = now; });
       ring.material.opacity = reduced ? .9 : .55 + .4 * Math.sin(now * 3);
       sparkMats.forEach(function (m, k) { var a = reduced ? .7 : Math.max(0, Math.sin(now * (2.2 + k * .4) + k * 1.7)); m.opacity = a; m.rotation = now * .6 + k; });
+      if (first) first.tick(now);
       if (xmas) xmas.tick(dt, now, controls.target);
       if (fireworks) fireworks.tick(dt, controls.target);
       if (!reduced) towers.forEach(function (t, k) { if (t.flag) t.flag.rotation.y = Math.sin(now * 2.2 + k) * 0.35; });
@@ -759,6 +795,7 @@
     open: open,
     close: close,
     act: function (name) { if (state && state.actions && state.actions[name]) state.actions[name](); },
+    hasFirst: function () { return !!(state && state.first); },
     _layout: layout   // used by tests
   };
 })();

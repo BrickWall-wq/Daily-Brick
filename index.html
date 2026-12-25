@@ -335,6 +335,11 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
 .nycard .nyline + .nyline { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
 .nycard .chbar { height: 10px; border-radius: 5px; background: var(--night); overflow: hidden; border: 1px solid var(--line); margin: 8px 0 4px; }
 .nycard .chbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #e6cf98, #ff9a62); }
+.wallscroll { position: relative; }
+#firstLayer { position: absolute; overflow: hidden; pointer-events: none; z-index: 2; }
+#firstLayer canvas { position: absolute; }
+.w3d-first { pointer-events: auto; justify-self: center; margin-bottom: 8px; padding: 9px 16px; min-height: 40px; border-radius: 999px; border: 1px solid #e8bf55; background: rgba(12, 18, 56, .92); color: #ffe39a; font: 700 13px/1.2 var(--body); }
+#nyFind { margin-top: 10px; }
 #fwLayer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
 .race .racebar { height: 12px; border-radius: 6px; background: var(--night); overflow: hidden; border: 1px solid var(--line); margin: 6px 0; }
 .race .racebar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--mint), var(--coral)); transition: width .8s; }
@@ -461,6 +466,8 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
         <div class="row"><h3 id="nyTitle">&#x1F386; First brick of 2027</h3><span class="tag next" id="nyTag"></span></div>
         <div class="big mono" id="nyCount" hidden></div>
         <p class="note" id="nyText"></p>
+        <canvas id="nyArt" width="640" height="240" style="width:100%;max-width:420px;height:auto;display:block;margin:12px auto 0;border-radius:12px" aria-label="The one-of-a-kind first brick of 2027"></canvas>
+        <button type="button" class="btn ghost" id="nyFind" hidden>See it on the wall</button>
       </div>
       <div class="nyline" id="nyChal" hidden>
         <div class="row"><h3>&#x1F3AF; January Challenge</h3><span class="tag" id="chTag"></span></div>
@@ -888,6 +895,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   <div class="w3d-status" data-3d="status" hidden></div>
   <div class="w3d-bottom">
     <div class="w3d-tip" data-3d="tip" hidden></div>
+    <button type="button" class="w3d-first" id="first3d" hidden>&#x1F947; First brick of 2027</button>
     <div class="w3d-bar" role="toolbar" aria-label="3D wall controls">
       <button type="button" data-act="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18l6-8 4 5 3-3 5 6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Overview</button>
       <button type="button" data-act="fly"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h13M12 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Fly along</button>
@@ -934,7 +942,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   var NY = NYPREV || nyWindow(12, 29, 1, 6), RES = NYPREV || nyWindow(12, 26, 1, 7);
   var NY_YEAR = sast().getUTCFullYear() + (sast().getUTCMonth() === 11 ? 1 : 0);
   if (NY) COLORS = COLORS.concat([{ n: 'Midnight', c: '#1d2b64', x: 2 }, { n: 'Champagne', c: '#e6cf98', x: 2 }, { n: 'Silver', c: '#c2c9d1', x: 2 }]);
-  var FIN_NAMES = { neon: 'Neon', diamond: 'Diamond', ruby: 'Ruby', emerald: 'Emerald', elf: 'Elf', sparkler: 'Sparkler', fireworks: 'Fireworks', confetti: 'Confetti', y2027: '2027', resolution: 'Resolution', gold: 'Gold leaf', glaze: 'Glazed', carved: 'Carved', snow: 'Snow-capped', candy: 'Candy cane', lights: 'Fairy lights', flag: 'Flag' };
+  var FIN_NAMES = { first2027: 'First brick of 2027', neon: 'Neon', diamond: 'Diamond', ruby: 'Ruby', emerald: 'Emerald', elf: 'Elf', sparkler: 'Sparkler', fireworks: 'Fireworks', confetti: 'Confetti', y2027: '2027', resolution: 'Resolution', gold: 'Gold leaf', glaze: 'Glazed', carved: 'Carved', snow: 'Snow-capped', candy: 'Candy cane', lights: 'Fairy lights', flag: 'Flag' };
   var CORAL = '#ff9a62';
   var reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var COLS = 13, BW = 80, BH = 40, SHOW = 1000; // the flat wall loads the newest 1,000 bricks and scrolls
@@ -1004,11 +1012,12 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   /* ---- data ---- */
   async function loadWall() {
     var cols = 'id,color,finish,message,is_premium,photo_url,photo_status,user_id,placed_on,biz,profiles!user_id(display_name,business_name,logo_url,logo_status,longest_streak,supporter_until';
-    var r = await sb.from('bricks').select(cols.replace('biz,profiles', 'biz,country,gift,profiles') + ',website,website_status,instagram,tiktok,facebook,country)').order('id', { ascending: false }).limit(SHOW);
+    var r = await sb.from('bricks').select(cols.replace('biz,profiles', 'biz,country,gift,created_at,profiles') + ',website,website_status,instagram,tiktok,facebook,country)').order('id', { ascending: false }).limit(SHOW);
     if (r.error) r = await sb.from('bricks').select(cols + ',website,website_status,instagram,tiktok,facebook)').order('id', { ascending: false }).limit(SHOW);
     if (r.error) r = await sb.from('bricks').select(cols + ',website,website_status)').order('id', { ascending: false }).limit(SHOW);
     if (r.error) r = await sb.from('bricks').select(cols + ')').order('id', { ascending: false }).limit(SHOW);
     if (!r.error) bricks = (r.data || []).reverse();
+    if (FIRSTPREV && bricks.length) { var fpb = bricks[Math.max(0, bricks.length - 24)]; fpb.finish = FIRST; fpb.photo_url = null; fpb.message = FIRSTPREV; fpb.created_at = '2026-12-31T22:00:07Z'; window.__dbFirstPreview = { id: fpb.id, message: FIRSTPREV, at: fpb.created_at }; }
     var s = await sb.from('wall_stats').select('total_bricks').eq('id', 1).single();
     if (!s.error && s.data) wallTotal = Number(s.data.total_bricks) || 0;
     await loadBillboards();
@@ -1153,6 +1162,50 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     ctx.restore();
   }
   window.__dbPaintNewYear = paintNewYear;
+  /* ---- the first brick of 2027: one of a kind. The database lets only one brick ever have the finish "first2027".
+     Midnight blue with a gold frame, fireworks, a moving shimmer and a gold stamp; a glow and bursts around it on the wall.
+     Preview link: ?first=1 (or ?first=WORD) dresses up one brick on your own screen only. ---- */
+  var FIRST = 'first2027';
+  var FIRSTPREV = (function () { var m = /[?&]first=([^&]*)/.exec(location.search); if (!m) return ''; var w = ''; try { w = decodeURIComponent(m[1]).slice(0, 12); } catch (e) {} return w && w !== '1' ? w : 'HELLO 2027'; })();
+  function paintFirst(ctx, x, y, w, h, t, ins, photo) {
+    t = t || 0;
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+    var g = ctx.createLinearGradient(x, y, x + w * .4, y + h); g.addColorStop(0, '#1b2a7a'); g.addColorStop(.5, '#0d1548'); g.addColorStop(1, '#060a28');
+    ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+    var i, a;
+    if (photo) {
+      var ps = Math.max(w / photo.width, h / photo.height); ctx.drawImage(photo, x + (w - photo.width * ps) / 2, y + (h - photo.height * ps) / 2, photo.width * ps, photo.height * ps);
+      ctx.fillStyle = 'rgba(8,12,44,.28)'; ctx.fillRect(x, y, w, h);
+    } else {
+      for (i = 0; i < 26; i++) { ctx.globalAlpha = .25 + .55 * Math.abs(Math.sin(t * 1.4 + i * 2.1)); ctx.fillStyle = i % 4 ? '#ffffff' : '#ffe39a'; ctx.beginPath(); ctx.arc(x + seeded(i + 3) * w, y + seeded(i + 41) * h, h * (.008 + seeded(i + 80) * .012), 0, 7); ctx.fill(); }
+      // small fireworks that open and fade, each at its own moment
+      [[.12, .32, .26, '#ffd23f', 0], [.88, .34, .27, '#ff6fb5', 1.1], [.1, .8, .22, '#5fe3ff', 2.0], [.9, .82, .24, '#b98cff', 2.9]].forEach(function (b) {
+        var q = ((t * .55 + b[4] / 3.6 + .55) % 1), rad = h * b[2] * Math.pow(q, .45), al = q < .55 ? 1 : 1 - (q - .55) / .45;
+        ctx.strokeStyle = ctx.fillStyle = b[3]; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(.6, h * .018);
+        for (i = 0; i < 14; i++) { a = i / 14 * 6.283; var c = Math.cos(a), sn = Math.sin(a), bx = x + w * b[0], by = y + h * b[1];
+          ctx.globalAlpha = al * .75; ctx.beginPath(); ctx.moveTo(bx + c * rad * .45, by + sn * rad * .45); ctx.lineTo(bx + c * rad * .85, by + sn * rad * .85); ctx.stroke();
+          ctx.globalAlpha = al; ctx.beginPath(); ctx.arc(bx + c * rad, by + sn * rad, Math.max(.5, h * .016), 0, 7); ctx.fill(); }
+      });
+    }
+    ctx.globalAlpha = 1;
+    var gold = ctx.createLinearGradient(x, y, x + w, y + h); gold.addColorStop(0, '#fff3c4'); gold.addColorStop(.25, '#d99f33'); gold.addColorStop(.5, '#ffe9a8'); gold.addColorStop(.75, '#b67c1c'); gold.addColorStop(1, '#ffe39a');
+    var f = Math.max(1.6, h * .065);
+    ctx.strokeStyle = gold; ctx.lineWidth = f; ctx.strokeRect(x + f / 2, y + f / 2, w - f, h - f);
+    ctx.lineWidth = Math.max(.6, h * .014); ctx.strokeRect(x + f * 1.75, y + f * 1.75, w - f * 3.5, h - f * 3.5);
+    if (ins) {
+      goldText(ctx, '1st \u00b7 2027', x + w / 2, y + h * .3, h * .25, w * .62);
+      ctx.font = '800 ' + Math.round(h * .36) + 'px Figtree, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(1.5, h * .08); ctx.strokeStyle = 'rgba(4,8,34,.85)'; ctx.strokeText(ins, x + w / 2, y + h * .64, w - f * 5); ctx.fillStyle = '#ffffff'; ctx.fillText(ins, x + w / 2, y + h * .64, w - f * 5);
+    } else {
+      goldText(ctx, '1st', x + w / 2, y + h * .4, h * .5, w * .6); goldText(ctx, '2027', x + w / 2, y + h * .76, h * .22, w * .5);
+    }
+    var sx = x + (((t * .3) % 1.8) - .4) * w, sh = ctx.createLinearGradient(sx - w * .13, y, sx + w * .13, y + h * .5);
+    sh.addColorStop(0, 'rgba(255,240,190,0)'); sh.addColorStop(.5, 'rgba(255,246,214,.5)'); sh.addColorStop(1, 'rgba(255,240,190,0)');
+    ctx.fillStyle = sh; ctx.fillRect(x, y, w, h);
+    star(ctx, x + w * .035, y + h * .08, h * .17, .5 + .5 * Math.sin(t * 2.6)); star(ctx, x + w * .965, y + h * .92, h * .17, .5 + .5 * Math.sin(t * 2.2 + 2));
+    ctx.restore();
+  }
+  window.__dbPaintFirst = paintFirst;
   // a sparkler (used on the legendary Sparkler brick and in the party popper art)
   function sparkler(ctx, sx, sy, s, t) {
     ctx.save(); ctx.lineCap = 'round';
@@ -1280,6 +1333,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
       if (mine) { ctx.strokeStyle = CORAL; ctx.lineWidth = 3; ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3); }
       return;
     }
+    if (finish === FIRST) { var fim = photo ? imgFor(photo) : null; paintFirst(ctx, x, y, w, h, diamondT, ins, fim && fim.complete && fim.naturalWidth ? fim : null); return; }
     ctx.fillStyle = finish === 'gold' ? '#d9a93b' : color; ctx.fillRect(x, y, w, h);
     if (GEMS[finish]) {
       paintDiamond(ctx, x, y, w, h, diamondT, finish);
@@ -1553,9 +1607,9 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
       if (cv && cv.offsetParent) {
         var ctx = cv.getContext('2d');
         hit.forEach(function (q) {
-          if (!GEMS[q.b.finish]) return;
+          if (!GEMS[q.b.finish] && q.b.finish !== FIRST) return;
           ctx.fillStyle = '#071820'; ctx.fillRect(q.x - 2, q.y - 2, q.w + 4, q.h + 4);
-          drawBrick(ctx, q.x, q.y, q.w, q.h, q.b.color, q.mine, q.b.finish, q.b.message, null, null);
+          drawBrick(ctx, q.x, q.y, q.w, q.h, q.b.color, q.mine, q.b.finish, q.b.message, q.b.finish === FIRST ? photoSrc(q.b, q.mine) : null, null);
           if ((q.b.profiles || {}).longest_streak >= 365) { ctx.strokeStyle = '#ffd36b'; ctx.lineWidth = 3; ctx.strokeRect(q.x + 1.5, q.y + 1.5, q.w - 3, q.h - 3); }
         });
         elfFrame(ctx);
@@ -1563,6 +1617,74 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
       if (GEMS[sel.f] && $('prev') && $('prev').offsetParent) drawPreview();
     }, 80);
   })();
+  /* the glow, light rays and little fireworks around the first brick of 2027: a see-through layer over the flat wall */
+  var fl = { el: null, cv: null, parts: [], next: 0 };
+  function firstSpot() { for (var i = hit.length - 1; i >= 0; i--) if (hit[i].b.finish === FIRST) return hit[i]; return null; }
+  function firstFrame() {
+    if (document.hidden) return;
+    var cv = $('wall'), sc = $('wallscroll'), q = cv && cv.offsetParent ? firstSpot() : null;
+    if (!q) { if (fl.el) fl.el.hidden = true; return; }
+    if (!fl.el) { fl.el = document.createElement('div'); fl.el.id = 'firstLayer'; fl.el.setAttribute('aria-hidden', 'true'); fl.cv = document.createElement('canvas'); fl.el.appendChild(fl.cv); sc.appendChild(fl.el); }
+    var k = cv.offsetWidth / LW, FW = 420, FH = 260, left = (q.x + q.w / 2 - FW / 2) * k, top = (q.y + q.h / 2 - FH / 2) * k;
+    fl.el.hidden = false; fl.el.style.left = cv.offsetLeft + 'px'; fl.el.style.top = cv.offsetTop + 'px'; fl.el.style.width = cv.offsetWidth + 'px'; fl.el.style.height = cv.offsetHeight + 'px';
+    fl.cv.style.left = left + 'px'; fl.cv.style.top = top + 'px'; fl.cv.style.width = FW * k + 'px'; fl.cv.style.height = FH * k + 'px';
+    if (top + FH * k < sc.scrollTop || top > sc.scrollTop + sc.clientHeight) return;
+    var px = k * WR; if (fl.cv.width !== Math.round(FW * px)) { fl.cv.width = Math.round(FW * px); fl.cv.height = Math.round(FH * px); }
+    var g = fl.cv.getContext('2d'), t = reduced ? 1 : diamondT, cx = FW / 2, cy = FH / 2, i;
+    g.setTransform(px, 0, 0, px, 0, 0); g.clearRect(0, 0, FW, FH);
+    var pulse = .8 + .2 * Math.sin(t * 2);
+    g.save(); g.translate(cx, cy); g.scale(1.45, 1);
+    var hg = g.createRadialGradient(0, 0, 14, 0, 0, 74); hg.addColorStop(0, 'rgba(255,214,110,' + .85 * pulse + ')'); hg.addColorStop(.45, 'rgba(255,190,80,' + .4 * pulse + ')'); hg.addColorStop(1, 'rgba(255,180,60,0)');
+    g.fillStyle = hg; g.beginPath(); g.arc(0, 0, 74, 0, 7); g.fill(); g.restore();
+    for (i = 0; i < 12; i++) {   // slow light rays
+      var a = i / 12 * 6.283 + t * .12, L = 92 + 16 * Math.sin(t * 1.3 + i * 2);
+      var rg = g.createRadialGradient(cx, cy, 20, cx, cy, L); rg.addColorStop(0, 'rgba(255,232,160,.5)'); rg.addColorStop(1, 'rgba(255,232,160,0)');
+      g.fillStyle = rg; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a - .05) * L * 1.3, cy + Math.sin(a - .05) * L); g.lineTo(cx + Math.cos(a + .05) * L * 1.3, cy + Math.sin(a + .05) * L); g.fill();
+    }
+    if (!reduced) {
+      if (t > fl.next) {
+        var cols = ['#ffd23f', '#ff6fb5', '#5fe3ff', '#9dff7a', '#b98cff', '#ffffff'], c = cols[Math.floor(Math.random() * cols.length)], sd = Math.random() < .5 ? -1 : 1, up = Math.random() < .5 ? -1 : 1;
+        var bx = cx + sd * (30 + Math.random() * 75), by = cy + up * (36 + Math.random() * 38);
+        for (i = 0; i < 22; i++) { var an = i / 22 * 6.283, v = 30 + Math.random() * 12; fl.parts.push({ x: bx, y: by, vx: Math.cos(an) * v, vy: Math.sin(an) * v, b: t, c: c }); }
+        fl.next = t + .7 + Math.random() * .8;
+      }
+      fl.parts = fl.parts.filter(function (p) {
+        var age = t - p.b; if (age > 1.3) return false;
+        var e = 1 - Math.pow(1 - age / 1.3, 2.2), X = p.x + p.vx * e, Y = p.y + p.vy * e + 9 * age * age;
+        g.globalAlpha = 1 - age / 1.3; g.strokeStyle = p.c; g.lineWidth = 1.6; g.lineCap = 'round'; g.beginPath(); g.moveTo(X - p.vx * .13, Y - p.vy * .13); g.lineTo(X, Y); g.stroke();
+        return true;
+      });
+      g.globalAlpha = 1;
+    }
+    g.clearRect(cx - q.w / 2, cy - q.h / 2, q.w, q.h);   // everything bursts out from behind the brick
+  }
+  setInterval(firstFrame, 80);
+  function firstAt(b) {   // "00:00:07 on 1 January 2027", South African time
+    var d = b.created_at ? new Date(b.created_at) : null; if (!d || isNaN(d)) return '';
+    d = new Date(d.getTime() + 2 * 3600e3);
+    return d.toISOString().slice(11, 19) + ' on 1 January 2027 (South African time)';
+  }
+  function findFirst() {
+    show('wall');
+    var q = firstSpot();
+    if (!q) { window.__dbGoFirst = true; open3d(); return; }   // older than the newest 1,000: show it on the 3D wall
+    if (wz < 2) setZoom(3);
+    setTimeout(function () {
+      var cv = $('wall'), sc = $('wallscroll'), k = cv.offsetWidth / LW;
+      $('wallwrap').scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+      sc.scrollTo({ top: (q.y + q.h / 2) * k - sc.clientHeight / 2, left: (q.x + q.w / 2) * k - sc.clientWidth / 2, behavior: reduced ? 'auto' : 'smooth' });
+    }, 150);
+  }
+  $('nyFind').addEventListener('click', findFirst);
+  // the winner's own moment, once
+  function firstWin() {
+    var b = user && bricks.filter(function (x) { return x.finish === FIRST && x.user_id === user.id; })[0];
+    if (!b || FIRSTPREV || lsGet('db_first_seen') === String(b.id)) return false;
+    lsSet('db_first_seen', String(b.id)); confetti();
+    showPop({ art: 'first', artData: { message: b.message }, title: 'You placed the first brick of 2027! \ud83e\udd47', body: 'Your brick is now one of a kind. Nobody else can ever have one like it. You also won a legendary Sparkler brick and a month of Supporter. Happy New Year!', go: 'See my brick', later: 'Close', action: { type: 'first' } });
+    return true;
+  }
+
   /* ---- the Wall Elf: each day he hides behind one brick on the flat wall (the server picks it).
      Most of the time only the tip of his hat shows; every few seconds he peeks out. The first builder to tap him wins a legendary Elf brick. ---- */
   var elf = { state: 'off' }, elfBusy = false;
@@ -1721,6 +1843,8 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     $('nyFirst').hidden = !firstOn; $('nyChal').hidden = !chalOn; $('nyCard').hidden = !firstOn && !chalOn;
     if (firstOn) {
       var f = nyBoard && nyBoard.first;
+      if (FIRSTPREV && !f && now >= mid) f = { name: 'Preview builder', at: '2026-12-31T22:00:07Z' };
+      $('nyFind').hidden = !(f && now >= mid && Y === 2027); $('nyArt').hidden = Y !== 2027;
       $('nyTitle').textContent = '\ud83c\udf86 First brick of ' + Y;
       var cd = $('nyCount');
       if (now < mid) {
@@ -1728,18 +1852,18 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
         cd.hidden = !soon;
         if (soon) cd.textContent = two(Math.floor(left / 3600e3)) + ':' + two(Math.floor(left % 3600e3 / 6e4)) + ':' + two(Math.floor(left % 6e4 / 1000));
         $('nyTag').textContent = soon ? 'Tonight' : 'Starts 1 Jan';
-        $('nyText').textContent = 'At midnight (South African time) the race begins: whoever places the very first brick of ' + Y + ' wins a legendary Sparkler brick and a month of Supporter. ' +
+        $('nyText').textContent = 'At midnight (South African time) the race begins: whoever places the very first brick of ' + Y + ' gets a one-of-a-kind brick that nobody else can ever have, plus a legendary Sparkler brick and a month of Supporter. ' +
           'Tip: save your 31 December brick for midnight. It still counts for 31 December, so your streak is safe.';
       } else {
         cd.hidden = true;
         if (f) {
           var at = new Date(f.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
           $('nyTag').textContent = 'Won';
-          $('nyText').textContent = f.mine ? 'You placed the first brick of ' + Y + ' at ' + at + '! Your legendary Sparkler brick is waiting on the Place screen. Happy New Year!'
-            : (f.name || 'A builder') + ' placed the first brick of ' + Y + ' at ' + at + ' and won a legendary Sparkler brick. Happy New Year!';
+          $('nyText').textContent = f.mine ? 'You placed the first brick of ' + Y + ' at ' + at + '! Your brick is one of a kind, and your legendary Sparkler brick is waiting on the Place screen. Happy New Year!'
+            : (f.name || 'A builder') + ' placed the first brick of ' + Y + ' at ' + at + '. It is one of a kind: nobody else can ever have one like it. Happy New Year!';
         } else {
           $('nyTag').textContent = 'Up for grabs';
-          $('nyText').textContent = 'Happy New Year! Nobody has placed the first brick of ' + Y + ' yet. Place yours now to win a legendary Sparkler brick and a month of Supporter.';
+          $('nyText').textContent = 'Happy New Year! Nobody has placed the first brick of ' + Y + ' yet. Place yours now: it turns into a one-of-a-kind brick, and you win a legendary Sparkler brick and a month of Supporter.';
         }
       }
     }
@@ -1833,6 +1957,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     var h = null; for (var i = 0; i < hit.length; i++) { var q = hit[i]; if (px >= q.x && px <= q.x + q.w && py >= q.y && py <= q.y + q.h) { h = q; break; } }
     var tip = $('tip'); if (!h) { tip.hidden = true; return; }
     tip.textContent = '';
+    if (h.b.finish === FIRST) { var ft = document.createElement('div'); ft.style.cssText = 'font-weight:800;color:#8a5200;margin-bottom:4px'; ft.textContent = '\ud83e\udd47 The first brick of 2027'; tip.appendChild(ft); }
     var s = document.createElement('strong');
     var pr = h.b.profiles || {};
     s.textContent = h.mine ? 'Your brick' : ((h.b.biz && pr.business_name) || pr.display_name || 'A builder');
@@ -1846,9 +1971,9 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     var tcc = h.b.country || pr.country;
     if (validCC(tcc)) { s.insertAdjacentHTML('afterbegin', flagTag(tcc)); s.title = countryName(tcc); }
     tip.appendChild(s);
-    var fn = GEMS[h.b.finish] ? null : FIN_NAMES[h.b.finish];
+    var fn = GEMS[h.b.finish] || h.b.finish === FIRST ? null : FIN_NAMES[h.b.finish];
     var ph = h.b.photo_status === 'approved' ? ' · Photo' : (h.mine && h.b.photo_status === 'pending') ? ' · Photo waiting for approval' : (h.mine && h.b.photo_status === 'rejected') ? ' · Photo not approved' : '';
-    tip.appendChild(document.createTextNode((fn ? ' · ' + fn : '') + (h.b.message ? ' · \u201c' + h.b.message + '\u201d' : '') + ph + ' · placed ' + h.b.placed_on));
+    tip.appendChild(document.createTextNode((fn ? ' · ' + fn : '') + (h.b.message ? ' · \u201c' + h.b.message + '\u201d' : '') + ph + ' · placed ' + ((h.b.finish === FIRST && firstAt(h.b)) || h.b.placed_on)));
     var acts = document.createElement('div'); acts.className = 'tip-acts';
     function act(label, fnc) { var bt = document.createElement('button'); bt.type = 'button'; bt.textContent = label; bt.addEventListener('click', function (ev) { ev.stopPropagation(); fnc(); }); acts.appendChild(bt); }
     var bid = h.b.id;
@@ -2169,6 +2294,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   async function celebrate(msg) {
     await loadProfile(); await loadWall(); loadRace();
     show('wall'); thud(); confetti();
+    if (firstWin()) return;
     var st = liveStreak(), m = STREAKS.filter(function (x) { return x[0] === st; })[0];
     toast(m && !msg ? st + '-day streak! You earned ' + m[2] + '.' : (msg || 'Brick placed. See you tomorrow!'));
     if (!msg) inviteMoment(st);
@@ -3249,7 +3375,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   var w3dScript = null;
   function load3d() {
     if (window.DailyBrick3D) return Promise.resolve();
-    if (!w3dScript) w3dScript = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/wall3d.js?v=9'; s.onload = res; s.onerror = function () { w3dScript = null; rej(new Error('load')); }; document.head.appendChild(s); });
+    if (!w3dScript) w3dScript = new Promise(function (res, rej) { var s = document.createElement('script'); s.src = '/wall3d.js?v=10'; s.onload = res; s.onerror = function () { w3dScript = null; rej(new Error('load')); }; document.head.appendChild(s); });
     return w3dScript;
   }
   function open3d() {
@@ -3257,6 +3383,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     var st = root.querySelector('[data-3d="status"]'); st.textContent = 'Loading the 3D wall\u2026'; st.hidden = false;
     try { history.pushState({ w3d: 1 }, ''); } catch (e) {}
     load3d().then(function () { return window.DailyBrick3D.open({ root: root, sb: sb, user: user, onSponsor: function (n) { sponsorTower(n); } }); })
+      .then(function () { $('first3d').hidden = !(window.DailyBrick3D.hasFirst && window.DailyBrick3D.hasFirst()); if (window.__dbGoFirst) { window.__dbGoFirst = false; window.DailyBrick3D.act('first'); } })
       .catch(function () { st.textContent = 'The 3D wall could not load. Check your connection and try again.'; st.hidden = false; });
   }
   function close3d(fromHistory) {
@@ -3268,6 +3395,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
   }
   $('open3d').addEventListener('click', open3d);
   $('close3d').addEventListener('click', function () { close3d(false); });
+  $('first3d').addEventListener('click', function () { if (window.DailyBrick3D) window.DailyBrick3D.act('first'); });
   window.addEventListener('popstate', function () { close3d(true); });
   document.querySelectorAll('.w3d-bar [data-act]').forEach(function (b) { b.addEventListener('click', function () { if (window.DailyBrick3D) window.DailyBrick3D.act(b.getAttribute('data-act')); }); });
   $('place3d').addEventListener('click', function () { close3d(false); show(user ? 'place' : 'me'); });
@@ -3499,6 +3627,12 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
 
   /* ---- pop-ups: a gift someone sent you, your announcement, or the app's own news ---- */
   var popAct = null, popId = null;
+  function firstArt(g, W, H, word) {
+    g.fillStyle = '#081024'; g.fillRect(0, 0, W, H);
+    var c = g.createRadialGradient(W / 2, H / 2, 40, W / 2, H / 2, W * .5); c.addColorStop(0, 'rgba(255,205,95,.6)'); c.addColorStop(1, 'rgba(255,190,80,0)'); g.fillStyle = c; g.fillRect(0, 0, W, H);
+    var h = H * .56, w = h * 2.1; paintFirst(g, (W - w) / 2, (H - h) / 2, w, h, reduced ? 1 : diamondT, word, null);
+  }
+  setInterval(function () { if (document.hidden) return; var a = $('nyArt'); if (a && a.offsetParent && !a.hidden) firstArt(a.getContext('2d'), 640, 240, ''); }, 100);
   function todayKey() { return new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10); }
   function popArt(kind, data) {
     var c = $('popArt'), g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 640, 300);
@@ -3515,6 +3649,8 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
       elfFigure(g, 247, 150, 34, 1, 175, 145);
       drawBrick(g, 495, 110, 125, 58, '#46c96b', false, 'elf', '', null);
       g.fillStyle = '#ffd36b'; g.font = '700 22px Figtree, sans-serif'; g.textAlign = 'center'; g.fillText('Elf brick', 557, 200);
+    } else if (kind === 'first') {
+      firstArt(g, 640, 300, (data && data.message) || '');
     } else if (kind === 'ny') {
       [['fireworks', '#1d2b64', ''], ['y2027', '#e6cf98', ''], ['confetti', '#1d2b64', '']].forEach(function (f, i) { drawBrick(g, 40 + i * 195, 95 + (i % 2) * 30, 170, 80, f[1], false, f[0], f[2], null); });
       drawBrick(g, 245, 205, 150, 66, '#c62f3b', false, 'resolution', 'Run 5k', null);
@@ -3554,6 +3690,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     if (a.type === 'gift') { show('place'); openGift(); }
     else if (a.type === 'link') { if (/^https:\/\//i.test(a.link || '')) window.open(a.link, '_blank', 'noopener,noreferrer'); }
     else if (a.type === 'place') show(user ? 'place' : 'me');
+    else if (a.type === 'first') findFirst();
     else if (a.type === 'ny') { show('wall'); setTimeout(function () { var c = $('nyCard'); if (c && !c.hidden) c.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }); }, 120); }
     else if (a.type === 'elf') { show('wall'); setTimeout(function () { var c = $('elfCard'); if (c && !c.hidden) c.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }); }, 120); }
     else if (a.type === 'join') { if (a.ref) lsSet('db_ref', a.ref); show(user ? 'place' : 'me'); }
@@ -3613,7 +3750,7 @@ img.flag { width: 20px; height: 15px; border-radius: 2px; vertical-align: -2px; 
     var nq = nyParts(), nday = sastDay();
     if (NY) c.unshift({ id: 'ny-bricks-' + NY_YEAR, art: 'ny', title: 'New Year bricks are here! \ud83c\udf86', body: 'Fireworks, confetti and a gold \u201c2027\u201d stamp, plus free party colours: Midnight, Champagne and Silver. Until 6 January.', go: 'Place a New Year brick', action: { type: 'place' } });
     else if (RES) c.unshift({ id: 'resolution-' + NY_YEAR, art: 'ny', title: 'Write your 2027 resolution on a brick', body: 'New and free until 7 January: the Resolution brick. Then keep it going with the January Challenge: a brick every day of January wins a free Gold brick and a month of Supporter.', go: 'Place my Resolution brick', action: { type: 'place' } });
-    if (nq.m === 12 && nq.d >= 30) c.unshift({ id: 'first-brick-' + nyYear(), art: 'ny', title: 'Who will place the first brick of ' + nyYear() + '?', body: 'At midnight tonight (South African time), the very first brick of ' + nyYear() + ' wins a legendary Sparkler brick and a month of Supporter. Save your 31 December brick for midnight. Your streak is safe!', go: 'Show me the countdown', action: { type: 'ny' } });
+    if (nq.m === 12 && nq.d === 31) c.unshift({ id: 'first-brick-' + nyYear(), art: 'first', title: 'Who will place the first brick of ' + nyYear() + '?', body: 'At midnight tonight (South African time), the very first brick of ' + nyYear() + ' becomes a one-of-a-kind brick, and wins a legendary Sparkler brick and a month of Supporter. Save your 31 December brick for midnight. Your streak is safe!', go: 'Show me the countdown', action: { type: 'ny' } });
     if (nday >= '2027-01-01' && elf && elf.state !== 'off') c.unshift({ id: 'popper-launch', art: 'popper', title: 'A party popper is hiding on the wall! \ud83c\udf89', body: 'The Wall Elf went home for the year. Now a party popper hides behind a different brick every day. Spot its gold tip and tap it first to win a legendary Sparkler brick!', go: 'Find the party popper', action: { type: 'elf' } });
     if (raceData && raceData.next) c.push({ id: 'race-' + raceData.next, art: 'race', title: 'Race to brick #' + fmt(raceData.next), body: 'Only ' + fmt(Math.max(0, raceData.next - raceData.total)) + ' bricks to go! Whoever places brick #' + fmt(raceData.next) + ' wins a free Gold brick and a month of Supporter.', go: 'Place my brick', action: { type: 'place' } });
     if (PAYMENTS_ON) c.push({ id: 'gift-launch', art: 'gift', artData: { to_name: 'FOR YOU', color: '#5fa3b0' }, title: 'New: Gift a brick', body: 'Place a brick for someone special with their name on it, and send them the link. Perfect for birthdays and thank-yous. R19.', go: 'Gift a brick', action: { type: 'gift' } });
